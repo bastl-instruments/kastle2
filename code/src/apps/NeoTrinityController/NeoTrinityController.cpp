@@ -20,9 +20,11 @@ void NeoTrinityController::Init()
 
     // The controller owns the seven physical knobs; suppress Base's default
     // outgoing knob CC stream so it cannot collide with Neo Trinity messages.
-    for (auto pot : EnumRange<Hardware::Pot>())
+    for (uint8_t pot_index = 0;
+         pot_index < static_cast<uint8_t>(Hardware::Pot::COUNT);
+         ++pot_index)
     {
-        Kastle2::base.SetMidiOutPotEnabled(pot, false);
+        Kastle2::base.SetMidiOutPotEnabled(static_cast<Hardware::Pot>(pot_index), false);
     }
 
     // Keep Base's clock, LFO, sequencer and input envelope follower available.
