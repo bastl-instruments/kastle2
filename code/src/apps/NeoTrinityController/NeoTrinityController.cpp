@@ -38,6 +38,7 @@ void NeoTrinityController::Init()
         slot.source = Source::LFO;
         slot.depth = 0.5f;
         slot.offset = 0.5f;
+        slot.direct_value = 64;
         slot.last_value[0] = slot.last_value[1] = slot.last_value[2] = 255;
     }
 
@@ -145,11 +146,12 @@ float NeoTrinityController::ReadSource(Slot &slot)
 
 void NeoTrinityController::UpdateDirectPage()
 {
-    // In DIRECT mode, each physical knob drives its own configured destination.
+    // DIRECT performance page: each physical knob updates its stored slot value.
     for (size_t i = 0; i < kSlots; ++i)
     {
         const float normalized = static_cast<float>(ReadPot(i)) / 4095.0f;
-        SendSlot(i, ToCcValue(normalized));
+        slots_[i].direct_value = ToCcValue(normalized);
+        SendSlot(i, slots_[i].direct_value);
     }
 }
 
@@ -248,35 +250,43 @@ void NeoTrinityController::UiLoop()
         ToggleOperatingMode();
     }
 
+    // Pages edit configuration; the operating mode independently determines
+    // which values are sent. Configuration pages never repurpose the output mode.
     switch (page_)
     {
     case Page::DIRECT:
         if (operating_mode_ == OperatingMode::DIRECT)
             UpdateDirectPage();
-        else
-            UpdateModulationPage();
         break;
     case Page::MODULATION:
         UpdateModulationPage();
         break;
     case Page::ROUTING:
         UpdateRoutingPage();
-        // Routing setup only; output continues using the selected operating mode.
-        if (operating_mode_ == OperatingMode::DIRECT)
-            UpdateDirectPage();
-        else
-        {
-            for (size_t i = 0; i < kSlots; ++i)
-            {
-                Slot &slot = slots_[i];
-                const float source = ReadSource(slot);
-                const float value = Clamp01(slot.offset + ((source - 0.5f) * 2.0f * slot.depth));
-                SendSlot(i, ToCcValue(value));
-            }
-        }
         break;
     default:
         break;
+    }
+
+    if (operating_mode_ == OperatingMode::DIRECT)
+    {
+        // Re-send cached values if destination or route was changed on a setup page.
+        if (page_ != Page::DIRECT)
+        {
+            for (size_t i = 0; i < kSlots; ++i)
+                SendSlot(i, slots_[i].direct_value);
+        }
+    }
+    else
+    {
+        // Exactly one selected source per slot; no source summing or bus.
+        for (size_t i = 0; i < kSlots; ++i)
+        {
+            Slot &slot = slots_[i];
+            const float source = ReadSource(slot);
+            const float value = Clamp01(slot.offset + ((source - 0.5f) * 2.0f * slot.depth));
+            SendSlot(i, ToCcValue(value));
+        }
     }
 
     UpdateLeds();
