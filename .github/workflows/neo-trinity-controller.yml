@@ -1,4 +1,5 @@
 name: Build Neo Trinity Controller
+# Re-run against the latest application source.
 
 on:
   push:
