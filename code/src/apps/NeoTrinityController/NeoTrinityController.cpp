@@ -69,7 +69,7 @@ uint16_t NeoTrinityController::ReadPot(size_t index) const
 {
     if (index >= kPots.size()) return 0;
     const int32_t raw = Kastle2::hw.GetAnalogValue(kPots[index]);
-    return static_cast<uint16_t>(std::clamp(raw, 0, 4095));
+    return static_cast<uint16_t>(std::clamp<int32_t>(raw, 0, 4095));
 }
 
 float NeoTrinityController::Clamp01(float value)
