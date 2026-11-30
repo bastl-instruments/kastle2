@@ -43,6 +43,7 @@ private:
         Source source = Source::LFO;
         float depth = 0.5f;
         float offset = 0.5f;
+        uint8_t direct_value = 64;
         uint8_t last_value[3] = {255, 255, 255};
         uint32_t last_random_ms = 0;
         uint8_t random_value = 64;
