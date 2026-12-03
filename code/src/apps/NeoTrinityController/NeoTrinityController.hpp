@@ -28,6 +28,7 @@ public:
 
 private:
     static constexpr size_t kPots = 7;
+    static constexpr uint8_t kBankCount = 5;
     static constexpr uint16_t kGestureThreshold = 64;
     static constexpr float kMinLfoHz = 0.05f;
     static constexpr float kMaxLfoHz = 10.0f;
@@ -40,6 +41,7 @@ private:
     };
 
     SideMode side_mode_ = SideMode::LEFT;
+    uint8_t bank_index_ = 0;
     NeoMode neo_mode_ = NeoMode::LFO;
     uint8_t channel_mask_ = 1;
     float lfo_rate_hz_ = 1.0f;
@@ -47,6 +49,8 @@ private:
     uint8_t last_sent_[kPots][3][2] = {};
     uint16_t shift_pot_baseline_ = 0;
     bool shift_gesture_used_ = false;
+    bool bank_gesture_used_ = false;
+    bool mode_gesture_used_ = false;
     uint32_t led_feedback_until_ = 0;
 
     uint16_t ReadPot(size_t index) const;
@@ -56,6 +60,8 @@ private:
     void CycleArrangement(bool forward);
     void SetArrangement(SideMode mode);
     void SetChannelMask(uint8_t mask);
+    void SetBank(uint8_t bank);
+    void CycleBank();
     void SetNeoMode(NeoMode mode);
     void SendModeCc(uint8_t channel,uint8_t side,NeoMode mode);
     void SendVoicePair(uint8_t channel);
