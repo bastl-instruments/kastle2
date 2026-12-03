@@ -21,10 +21,12 @@ constexpr uint8_t kCcEnvShapeLeft = 15, kCcEnvShapeRight = 35;
 constexpr uint8_t kCcCvScaleLeft = 18, kCcCvScaleRight = 38;
 constexpr uint8_t kModeValues[] = {21,63,106};
 constexpr uint8_t kChannelMasks[] = {1,2,4,3,5,6,7};
+constexpr uint8_t kMidiChannelsPerBank = 3;
 }
 
 void NeoTrinityController::Init() {
     side_mode_ = SideMode::LEFT;
+    bank_index_ = 0;
     neo_mode_ = NeoMode::LFO;
     channel_mask_ = 1;
     lfo_rate_hz_ = 1.0f;
@@ -39,6 +41,8 @@ void NeoTrinityController::Init() {
     Kastle2::base.GetLfo().SetFrequency(lfo_rate_hz_);
 
     shift_gesture_used_ = false;
+    bank_gesture_used_ = false;
+    mode_gesture_used_ = false;
     shift_pot_baseline_ = ReadPot(2);
     led_feedback_until_ = 0;
     SendModeCc(0,0,neo_mode_);
@@ -63,7 +67,7 @@ bool NeoTrinityController::PotMoved(uint16_t now,uint16_t before,uint16_t thresh
 }
 
 void NeoTrinityController::SendModeCc(uint8_t channel,uint8_t side,NeoMode mode) {
-    if(channel>=3 || side>=2) return;
+    if(channel>=15 || side>=2) return;
     const uint8_t cc=side==0?kCcModeLeft:kCcModeRight;
     const uint8_t value=kModeValues[static_cast<uint8_t>(mode)];
     midi::Message msg(midi::Message::Type::CONTROL_CHANGE,channel,cc,value);
@@ -78,8 +82,9 @@ void NeoTrinityController::SetNeoMode(NeoMode mode) {
     neo_mode_=mode;
     last_mode_value_=static_cast<uint8_t>(mode);
     const uint8_t side=side_mode_==SideMode::LEFT?0:1;
-    for(uint8_t ch=0;ch<3;++ch)
-        if(channel_mask_&(1u<<ch)) SendModeCc(ch,side,neo_mode_);
+    for(uint8_t local=0;local<3;++local)
+        if(channel_mask_&(1u<<local))
+            SendModeCc(static_cast<uint8_t>(bank_index_*kMidiChannelsPerBank+local),side,neo_mode_);
     for(auto &pot:last_sent_)
         for(auto &channel:pot)
             for(auto &value:channel) value=255;
@@ -89,12 +94,14 @@ void NeoTrinityController::SetArrangement(SideMode mode) {
     if(mode==side_mode_) return;
     side_mode_=mode;
     if(side_mode_==SideMode::VOICE) {
-        for(uint8_t ch=0;ch<3;++ch)
-            if(channel_mask_&(1u<<ch)) SendVoicePair(ch);
+        for(uint8_t local=0;local<3;++local)
+            if(channel_mask_&(1u<<local))
+                SendVoicePair(static_cast<uint8_t>(bank_index_*kMidiChannelsPerBank+local));
     } else {
         const uint8_t side=side_mode_==SideMode::LEFT?0:1;
-        for(uint8_t ch=0;ch<3;++ch)
-            if(channel_mask_&(1u<<ch)) SendModeCc(ch,side,neo_mode_);
+        for(uint8_t local=0;local<3;++local)
+            if(channel_mask_&(1u<<local))
+                SendModeCc(static_cast<uint8_t>(bank_index_*kMidiChannelsPerBank+local),side,neo_mode_);
     }
     for(auto &pot:last_sent_)
         for(auto &channel:pot)
@@ -105,16 +112,35 @@ void NeoTrinityController::SetChannelMask(uint8_t mask) {
     mask &= 0x07;
     if(mask==0 || mask==channel_mask_) return;
     channel_mask_=mask;
-    for(uint8_t ch=0;ch<3;++ch) {
-        if(!(channel_mask_&(1u<<ch))) continue;
-        if(side_mode_==SideMode::VOICE) SendVoicePair(ch);
-        else SendModeCc(ch,side_mode_==SideMode::LEFT?0:1,neo_mode_);
+    for(uint8_t local=0;local<3;++local) {
+        if(!(channel_mask_&(1u<<local))) continue;
+        const uint8_t channel=static_cast<uint8_t>(bank_index_*kMidiChannelsPerBank+local);
+        if(side_mode_==SideMode::VOICE) SendVoicePair(channel);
+        else SendModeCc(channel,side_mode_==SideMode::LEFT?0:1,neo_mode_);
     }
     for(auto &pot:last_sent_)
         for(auto &channel:pot)
             for(auto &value:channel) value=255;
     led_feedback_until_=to_ms_since_boot(get_absolute_time())+180;
 }
+void NeoTrinityController::SetBank(uint8_t bank) {
+    if(bank>=kBankCount || bank==bank_index_) return;
+    bank_index_=bank;
+    for(uint8_t local=0;local<3;++local) {
+        if(!(channel_mask_&(1u<<local))) continue;
+        const uint8_t channel=static_cast<uint8_t>(bank_index_*kMidiChannelsPerBank+local);
+        if(side_mode_==SideMode::VOICE) SendVoicePair(channel);
+        else SendModeCc(channel,side_mode_==SideMode::LEFT?0:1,neo_mode_);
+    }
+    for(auto &pot:last_sent_)
+        for(auto &channel:pot)
+            for(auto &value:channel) value=255;
+    led_feedback_until_=to_ms_since_boot(get_absolute_time())+260;
+}
+void NeoTrinityController::CycleBank() {
+    SetBank(static_cast<uint8_t>((bank_index_+1)%kBankCount));
+}
+
 void NeoTrinityController::CycleArrangement(bool forward) {
     int value=static_cast<int>(side_mode_);
     value=(value+(forward?1:2))%3;
@@ -124,9 +150,21 @@ void NeoTrinityController::CycleArrangement(bool forward) {
 void NeoTrinityController::HandleShiftGesture() {
     if(Kastle2::hw.JustPressed(Hardware::Button::SHIFT)) {
         shift_gesture_used_=false;
+        bank_gesture_used_=false;
         shift_pot_baseline_=ReadPot(2);
     }
-    if(Kastle2::hw.Pressed(Hardware::Button::SHIFT)) {
+
+    // SHIFT + MODE is a bank-change chord. It suppresses both individual
+    // button actions for this gesture.
+    if(Kastle2::hw.Pressed(Hardware::Button::SHIFT) &&
+       Kastle2::hw.Pressed(Hardware::Button::MODE) && !bank_gesture_used_) {
+        bank_gesture_used_=true;
+        shift_gesture_used_=true;
+        mode_gesture_used_=true;
+        CycleBank();
+    }
+
+    if(Kastle2::hw.Pressed(Hardware::Button::SHIFT) && !bank_gesture_used_) {
         const uint16_t p3=ReadPot(2);
         if(PotMoved(p3,shift_pot_baseline_)) {
             shift_gesture_used_=true;
@@ -135,15 +173,24 @@ void NeoTrinityController::HandleShiftGesture() {
             shift_pot_baseline_=p3;
         }
     }
+
     if(Kastle2::hw.JustReleased(Hardware::Button::SHIFT)) {
         if(!shift_gesture_used_) CycleArrangement(false);
+        bank_gesture_used_=false;
+        shift_gesture_used_=false;
+    }
+
+    if(Kastle2::hw.JustReleased(Hardware::Button::MODE)) {
+        if(!mode_gesture_used_) CycleArrangement(true);
+        mode_gesture_used_=false;
     }
 }
 
 void NeoTrinityController::SendPotCc(size_t pot,uint8_t cc_left,uint8_t cc_right,uint8_t value) {
     if(pot>=kPots) return;
-    for(uint8_t ch=0;ch<3;++ch) {
-        if(!(channel_mask_&(1u<<ch))) continue;
+    for(uint8_t local=0;local<3;++local) {
+        if(!(channel_mask_&(1u<<local))) continue;
+        const uint8_t ch=static_cast<uint8_t>(bank_index_*kMidiChannelsPerBank+local);
         const uint8_t first=side_mode_==SideMode::RIGHT?1:0;
         const uint8_t last=side_mode_==SideMode::LEFT?0:1;
         for(uint8_t side=first;side<=last;++side) {
@@ -155,8 +202,9 @@ void NeoTrinityController::SendPotCc(size_t pot,uint8_t cc_left,uint8_t cc_right
     }
 }
 void NeoTrinityController::SendModeSpecificPot(uint8_t value) {
-    for(uint8_t ch=0;ch<3;++ch) {
-        if(!(channel_mask_&(1u<<ch))) continue;
+    for(uint8_t local=0;local<3;++local) {
+        if(!(channel_mask_&(1u<<local))) continue;
+        const uint8_t ch=static_cast<uint8_t>(bank_index_*kMidiChannelsPerBank+local);
         if(side_mode_==SideMode::VOICE) {
             if(last_sent_[2][ch][0]!=value) {
                 midi::Message msg(midi::Message::Type::CONTROL_CHANGE,ch,kCcCvScaleLeft,value);
@@ -225,8 +273,9 @@ void NeoTrinityController::UpdateLeds() {
 
 void NeoTrinityController::UiLoop() {
     HandleShiftGesture();
-    if(Kastle2::hw.JustReleased(Hardware::Button::MODE))
-        CycleArrangement(true);
+    // MODE tap advances arrangement unless it participated in SHIFT+MODE.
+    // The chord is consumed in HandleShiftGesture().
+
     if(!Kastle2::hw.Pressed(Hardware::Button::SHIFT))
         UpdateDirectControls();
     UpdateLeds();
