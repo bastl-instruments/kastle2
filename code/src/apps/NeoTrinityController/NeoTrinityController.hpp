@@ -32,9 +32,9 @@ private:
     static constexpr uint16_t kModActivityThreshold = 28;
     static constexpr uint32_t kModIdleTimeoutMs = 2000;
     static constexpr std::array<Hardware::AnalogInput,kModInputs> kModInputPins = {
+        Hardware::AnalogInput::PITCH_1,
         Hardware::AnalogInput::PARAM_1,
-        Hardware::AnalogInput::PARAM_2,
-        Hardware::AnalogInput::PARAM_3
+        Hardware::AnalogInput::MODE
     };
     static constexpr uint8_t kBankCount = 5;
     static constexpr uint16_t kGestureThreshold = 64;
