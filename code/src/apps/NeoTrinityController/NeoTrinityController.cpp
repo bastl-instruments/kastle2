@@ -274,7 +274,15 @@ void NeoTrinityController::UpdateRoutingPage() {
         if(c.side!=SideMode::VOICE) {
             const NeoMode mode=p2<1365?NeoMode::LFO:(p2<2730?NeoMode::ENV:NeoMode::CV);
             const uint8_t side=c.side==SideMode::LEFT?0:1;
-            for(uint8_t ch=0;ch<3;++ch) if(c.route_mask&(1u<<ch)) SetSideMode(ch,side,mode);
+            for(uint8_t ch=0;ch<3;++ch) if(c.route_mask&(1u<<ch)) {
+                bool voice_locked=false;
+                for(size_t other=0;other<kControls;++other) {
+                    if(other==selected_control_) continue;
+                    if(controls_[other].side==SideMode::VOICE &&
+                       (controls_[other].route_mask&(1u<<ch))) voice_locked=true;
+                }
+                if(!voice_locked) SetSideMode(ch,side,mode);
+            }
         }
         page_pot_baseline_[1]=p2;
     }
