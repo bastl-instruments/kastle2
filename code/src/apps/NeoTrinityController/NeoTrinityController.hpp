@@ -46,12 +46,13 @@ private:
     uint8_t channel_mask_ = 1;
     float lfo_rate_hz_ = 1.0f;
     uint8_t last_mode_value_ = 255;
-    uint8_t last_sent_[kPots][3][2] = {};
+    uint8_t last_sent_[kPots][15][2] = {};
     uint16_t shift_pot_baseline_ = 0;
     bool shift_gesture_used_ = false;
     bool bank_gesture_used_ = false;
     bool mode_gesture_used_ = false;
     uint32_t led_feedback_until_ = 0;
+    uint32_t bank_feedback_until_ = 0;
 
     uint16_t ReadPot(size_t index) const;
     static uint8_t ToCcValue(uint16_t raw);
