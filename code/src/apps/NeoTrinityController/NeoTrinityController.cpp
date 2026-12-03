@@ -18,11 +18,6 @@ constexpr uint8_t kLeftCcAttenuversion=7, kRightCcAttenuversion=27;
 constexpr uint8_t kLeftCcLfoShape=12, kRightCcLfoShape=32;
 constexpr uint8_t kLeftCcEnvShape=15, kRightCcEnvShape=35;
 constexpr uint8_t kLeftCcCvScale=18, kRightCcCvScale=38;
-constexpr uint8_t kModeCcLeft=3, kModeCcRight=23;
-// Mode values are intentionally not guessed. Confirm the Neo Trinity's CC03/23
-// value encoding before enabling mode-message transmission.
-constexpr bool kModeCcValuesVerified=false;
-constexpr uint8_t kModeValueLfo=0, kModeValueEnv=1, kModeValueCv=2;
 }
 
 void NeoTrinityController::Init() {
@@ -113,12 +108,11 @@ void NeoTrinityController::ToggleOperatingMode() {
 }
 
 void NeoTrinityController::SendModeCc(uint8_t channel,uint8_t side,NeoMode mode) {
-    if(!kModeCcValuesVerified) return;
-    const uint8_t cc=side==0?kModeCcLeft:kModeCcRight;
-    const uint8_t value=mode==NeoMode::LFO?kModeValueLfo:(mode==NeoMode::ENV?kModeValueEnv:kModeValueCv);
-    midi::Message message(midi::Message::Type::CONTROL_CHANGE,channel,cc,value);
-    Kastle2::midi.Send(&message);
+    // CC03/CC23 mode-value encoding is not specified in the 1999 CC table.
+    // Keep this transport hook inert until the three values are verified.
+    (void)channel; (void)side; (void)mode;
 }
+
 void NeoTrinityController::SetSideMode(uint8_t ch,uint8_t side,NeoMode mode) {
     if(ch>=3 || side>=2) return;
     if(side_modes_[ch][side]==mode) return;
