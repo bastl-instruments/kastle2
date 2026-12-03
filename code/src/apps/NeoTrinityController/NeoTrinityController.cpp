@@ -44,6 +44,9 @@ void NeoTrinityController::Init() {
     bank_gesture_used_ = false;
     mode_gesture_used_ = false;
     shift_pot_baseline_ = ReadPot(2);
+    mod_initialized_.fill(false);
+    mod_active_.fill(false);
+    mod_last_change_ms_.fill(0);
     led_feedback_until_ = 0;
     SendModeCc(0,0,neo_mode_);
 }
@@ -229,6 +232,37 @@ void NeoTrinityController::SendModeSpecificPot(uint8_t value) {
     }
 }
 
+void NeoTrinityController::UpdateModulationActivity(uint32_t now) {
+    for(size_t i=0;i<kModInputs;++i) {
+        const int32_t raw=Kastle2::hw.GetAnalogValue(kModInputPins[i]);
+        const uint16_t value=static_cast<uint16_t>(std::clamp<int32_t>(raw,0,4095));
+        if(!mod_initialized_[i]) {
+            mod_last_value_[i]=value;
+            mod_last_change_ms_[i]=now;
+            mod_initialized_[i]=true;
+            continue;
+        }
+
+        if(PotMoved(value,mod_last_value_[i],kModActivityThreshold)) {
+            mod_last_value_[i]=value;
+            mod_last_change_ms_[i]=now;
+            mod_active_[i]=true;
+        } else if(now-mod_last_change_ms_[i]>=kModIdleTimeoutMs) {
+            mod_active_[i]=false;
+        }
+    }
+}
+
+uint16_t NeoTrinityController::ApplyAttenuverter(size_t input,uint16_t knob_value) const {
+    if(input>=kModInputs || !mod_active_[input]) return knob_value;
+
+    const int32_t raw=Kastle2::hw.GetAnalogValue(kModInputPins[input]);
+    const int32_t cv=std::clamp<int32_t>(raw,0,4095)-2048;
+    const int32_t amount=static_cast<int32_t>(knob_value)-2048;
+    const int32_t modulated=2048+(cv*amount)/2048;
+    return static_cast<uint16_t>(std::clamp<int32_t>(modulated,0,4095));
+}
+
 void NeoTrinityController::UpdateDirectControls() {
     // Knob 1 selects the output mode; it is not a continuous parameter control.
     if(side_mode_!=SideMode::VOICE) {
@@ -238,13 +272,15 @@ void NeoTrinityController::UpdateDirectControls() {
     }
 
     // Knob 2: MUTE. Knob 3: mode-specific shape / quantizer destination.
+    // Mode Mod (PARAM_3) becomes an attenuverter only while its signal is moving.
     SendPotCc(1,kCcMuteLeft,kCcMuteRight,ToCcValue(ReadPot(1)));
-    SendModeSpecificPot(ToCcValue(ReadPot(2)));
+    SendModeSpecificPot(ToCcValue(ApplyAttenuverter(2,ReadPot(2))));
 
-    // Knob 4: BIPOLAR. Knob 5: RATE. Knob 6: ATTENUVERSION.
+    // Knob 4: BIPOLAR. Pitch Mod (PARAM_1) -> RATE; Timbre Mod (PARAM_2)
+    // -> ATTENUVERSION. Each knob is direct when its CV input has been idle.
     SendPotCc(3,kCcBipolarLeft,kCcBipolarRight,ToCcValue(ReadPot(3)));
-    SendPotCc(4,kCcRateLeft,kCcRateRight,ToCcValue(ReadPot(4)));
-    SendPotCc(5,kCcAttenuversionLeft,kCcAttenuversionRight,ToCcValue(ReadPot(5)));
+    SendPotCc(4,kCcRateLeft,kCcRateRight,ToCcValue(ApplyAttenuverter(0,ReadPot(4))));
+    SendPotCc(5,kCcAttenuversionLeft,kCcAttenuversionRight,ToCcValue(ApplyAttenuverter(1,ReadPot(5))));
 
     // Knob 7 controls Kastle's internal LFO; route its output from the patchbay.
     const float normalized=static_cast<float>(ReadPot(6))/4095.0f;
@@ -273,15 +309,21 @@ void NeoTrinityController::UpdateLeds() {
     }
     Kastle2::hw.SetLed(Hardware::Led::LED_2,
         (channel_mask_&1)?255:0,(channel_mask_&2)?255:0,(channel_mask_&4)?255:0);
+    const uint32_t half_period_ms=static_cast<uint32_t>(500.0f/std::max(lfo_rate_hz_,0.05f));
+    const bool lfo_led_on=((now/std::max<uint32_t>(half_period_ms,1u))&1u)==0;
+    uint8_t red=0,green=0,blue=0;
     switch(neo_mode_) {
-    case NeoMode::LFO: Kastle2::hw.SetLed(Hardware::Led::LED_3,0,0,255); break;
-    case NeoMode::ENV: Kastle2::hw.SetLed(Hardware::Led::LED_3,0,255,0); break;
-    case NeoMode::CV: Kastle2::hw.SetLed(Hardware::Led::LED_3,255,96,0); break;
+    case NeoMode::LFO: blue=255; break;
+    case NeoMode::ENV: green=255; break;
+    case NeoMode::CV: red=255; green=96; break;
     }
+    Kastle2::hw.SetLed(Hardware::Led::LED_3,
+        lfo_led_on?red:0,lfo_led_on?green:0,lfo_led_on?blue:0);
 }
 
 void NeoTrinityController::UiLoop() {
     HandleShiftGesture();
+    UpdateModulationActivity(to_ms_since_boot(get_absolute_time()));
     // MODE tap advances arrangement unless it participated in SHIFT+MODE.
     // The chord is consumed in HandleShiftGesture().
 
