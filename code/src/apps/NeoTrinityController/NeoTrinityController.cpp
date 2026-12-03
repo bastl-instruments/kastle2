@@ -272,11 +272,11 @@ void NeoTrinityController::UpdateDirectControls() {
     }
 
     // Knob 2: MUTE. Knob 3: mode-specific shape / quantizer destination.
-    // Mode Mod (PARAM_3) becomes an attenuverter only while its signal is moving.
+    // Mode Mod (MODE input) becomes an attenuverter only while its signal is moving.
     SendPotCc(1,kCcMuteLeft,kCcMuteRight,ToCcValue(ReadPot(1)));
     SendModeSpecificPot(ToCcValue(ApplyAttenuverter(2,ReadPot(2))));
 
-    // Knob 4: BIPOLAR. Pitch Mod (PARAM_1) -> RATE; Timbre Mod (PARAM_2)
+    // Knob 4: BIPOLAR. Pitch Mod (PITCH_1) -> RATE; Timbre Mod (PARAM_1)
     // -> ATTENUVERSION. Each knob is direct when its CV input has been idle.
     SendPotCc(3,kCcBipolarLeft,kCcBipolarRight,ToCcValue(ReadPot(3)));
     SendPotCc(4,kCcRateLeft,kCcRateRight,ToCcValue(ApplyAttenuverter(0,ReadPot(4))));
