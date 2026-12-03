@@ -90,6 +90,7 @@ void NeoTrinityController::HandleShiftSelection() {
     if(pressed) {
         for(size_t i=0;i<kControls;++i) {
             if(PotMoved(ReadPot(i),shift_pot_baseline_[i],kSelectThreshold)) {
+                shift_gesture_used_=true;
                 SelectControl(i);
                 shift_pot_baseline_[i]=ReadPot(i);
                 break;
