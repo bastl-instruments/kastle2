@@ -75,6 +75,7 @@ private:
     bool page_baseline_valid_ = false;
     uint32_t led_overlay_until_ = 0;
     uint8_t led_overlay_r_ = 0, led_overlay_g_ = 0, led_overlay_b_ = 0;
+    bool led_overlay_spectrum_ = false;
     uint8_t destination_feedback_index_ = 0;
 
     uint16_t ReadPot(size_t index) const;
@@ -84,7 +85,7 @@ private:
     void CapturePageBaseline();
     void HandleShiftSelection();
     void SelectControl(size_t index);
-    void ShowLedOverlay(uint8_t r,uint8_t g,uint8_t b,uint32_t duration=kLedOverlayMs);
+    void ShowLedOverlay(uint8_t r,uint8_t g,uint8_t b,uint32_t duration=kLedOverlayMs,bool spectrum=false);
     void SetSideMode(uint8_t channel,uint8_t side,NeoMode mode);
     void SetVoicePair(uint8_t channel);
     void UpdateDirectPage();
