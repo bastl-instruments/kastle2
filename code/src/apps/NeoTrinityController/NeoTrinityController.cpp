@@ -136,6 +136,7 @@ void NeoTrinityController::SetBank(uint8_t bank) {
         for(auto &channel:pot)
             for(auto &value:channel) value=255;
     led_feedback_until_=to_ms_since_boot(get_absolute_time())+260;
+    bank_feedback_until_=to_ms_since_boot(get_absolute_time())+650;
 }
 void NeoTrinityController::CycleBank() {
     SetBank(static_cast<uint8_t>((bank_index_+1)%kBankCount));
@@ -253,7 +254,15 @@ void NeoTrinityController::UpdateDirectControls() {
 
 void NeoTrinityController::UpdateLeds() {
     const uint32_t now=to_ms_since_boot(get_absolute_time());
-    if(now<led_feedback_until_) {
+    if(now<bank_feedback_until_) {
+        switch(bank_index_) {
+        case 0: Kastle2::hw.SetLed(Hardware::Led::LED_1,0,0,255); break;
+        case 1: Kastle2::hw.SetLed(Hardware::Led::LED_1,160,0,255); break;
+        case 2: Kastle2::hw.SetLed(Hardware::Led::LED_1,0,190,190); break;
+        case 3: Kastle2::hw.SetLed(Hardware::Led::LED_1,255,128,0); break;
+        default: Kastle2::hw.SetLed(Hardware::Led::LED_1,255,0,128); break;
+        }
+    } else if(now<led_feedback_until_) {
         Kastle2::hw.SetLed(Hardware::Led::LED_1,255,255,255);
     } else {
         switch(side_mode_) {
