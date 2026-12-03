@@ -28,6 +28,14 @@ public:
 
 private:
     static constexpr size_t kPots = 7;
+    static constexpr size_t kModInputs = 3;
+    static constexpr uint16_t kModActivityThreshold = 28;
+    static constexpr uint32_t kModIdleTimeoutMs = 2000;
+    static constexpr std::array<Hardware::AnalogInput,kModInputs> kModInputPins = {
+        Hardware::AnalogInput::PARAM_1,
+        Hardware::AnalogInput::PARAM_2,
+        Hardware::AnalogInput::PARAM_3
+    };
     static constexpr uint8_t kBankCount = 5;
     static constexpr uint16_t kGestureThreshold = 64;
     static constexpr float kMinLfoHz = 0.05f;
@@ -53,6 +61,10 @@ private:
     bool mode_gesture_used_ = false;
     uint32_t led_feedback_until_ = 0;
     uint32_t bank_feedback_until_ = 0;
+    std::array<uint16_t,kModInputs> mod_last_value_ = {};
+    std::array<uint32_t,kModInputs> mod_last_change_ms_ = {};
+    std::array<bool,kModInputs> mod_initialized_ = {};
+    std::array<bool,kModInputs> mod_active_ = {};
 
     uint16_t ReadPot(size_t index) const;
     static uint8_t ToCcValue(uint16_t raw);
@@ -68,6 +80,8 @@ private:
     void SendVoicePair(uint8_t channel);
     void SendPotCc(size_t pot,uint8_t cc_left,uint8_t cc_right,uint8_t value);
     void SendModeSpecificPot(uint8_t value);
+    void UpdateModulationActivity(uint32_t now);
+    uint16_t ApplyAttenuverter(size_t input,uint16_t knob_value) const;
     void UpdateDirectControls();
     void UpdateLeds();
 };
