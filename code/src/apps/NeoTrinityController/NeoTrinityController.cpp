@@ -304,6 +304,14 @@ void NeoTrinityController::UpdateRoutingPage() {
         }
         page_pot_baseline_[3]=p4;
     }
+
+    // A mode or channel-mask change can invalidate the current semantic destination.
+    // Fall back to the first destination valid across every selected channel.
+    Destination valid_now[7];
+    const size_t valid_count=BuildValidDestinations(c,valid_now,7);
+    bool current_is_valid=false;
+    for(size_t i=0;i<valid_count;++i) if(valid_now[i]==c.destination) current_is_valid=true;
+    if(!current_is_valid && valid_count>0) c.destination=valid_now[0];
 }
 
 void NeoTrinityController::UpdateLeds() {
