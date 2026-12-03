@@ -70,8 +70,9 @@ void NeoTrinityController::CapturePageBaseline() {
     for(size_t i=0;i<kControls;++i) page_pot_baseline_[i]=ReadPot(i);
     page_baseline_valid_=true;
 }
-void NeoTrinityController::ShowLedOverlay(uint8_t r,uint8_t g,uint8_t b,uint32_t duration) {
+void NeoTrinityController::ShowLedOverlay(uint8_t r,uint8_t g,uint8_t b,uint32_t duration,bool spectrum) {
     led_overlay_r_=r; led_overlay_g_=g; led_overlay_b_=b;
+    led_overlay_spectrum_=spectrum;
     led_overlay_until_=to_ms_since_boot(get_absolute_time())+duration;
 }
 void NeoTrinityController::SelectControl(size_t i) {
@@ -305,7 +306,7 @@ void NeoTrinityController::UpdateRoutingPage() {
             c.destination=valid[ix];
             destination_feedback_index_=static_cast<uint8_t>(ix);
             const uint8_t hue=static_cast<uint8_t>((ix*255u)/std::max<size_t>(1,n));
-            ShowLedOverlay(static_cast<uint8_t>(255-hue),static_cast<uint8_t>(hue),static_cast<uint8_t>(128+(hue/2)),260);
+            ShowLedOverlay(static_cast<uint8_t>(255-hue),static_cast<uint8_t>(hue),static_cast<uint8_t>(128+(hue/2)),420,true);
         }
         page_pot_baseline_[3]=p4;
     }
@@ -314,7 +315,18 @@ void NeoTrinityController::UpdateRoutingPage() {
 void NeoTrinityController::UpdateLeds() {
     const uint32_t now=to_ms_since_boot(get_absolute_time());
     if(now<led_overlay_until_) {
-        Kastle2::hw.SetLed(Hardware::Led::LED_1,led_overlay_r_,led_overlay_g_,led_overlay_b_);
+        if(led_overlay_spectrum_) {
+            const uint8_t h=static_cast<uint8_t>((now/5u)&0xffu);
+            uint8_t r=0,g=0,b=0;
+            if(h<85) { r=255-h*3; g=h*3; }
+            else if(h<170) { const uint8_t x=h-85; g=255-x*3; b=x*3; }
+            else { const uint8_t x=h-170; b=255-x*3; r=x*3; }
+            Kastle2::hw.SetLed(Hardware::Led::LED_1,r,g,b);
+        } else if((now/75u)%2u==0u) {
+            Kastle2::hw.SetLed(Hardware::Led::LED_1,led_overlay_r_,led_overlay_g_,led_overlay_b_);
+        } else {
+            Kastle2::hw.SetLed(Hardware::Led::LED_1,0,0,0);
+        }
     } else if(operating_mode_==OperatingMode::DIRECT) {
         Kastle2::hw.SetLed(Hardware::Led::LED_1,255,48,0);
     } else if(!controls_[selected_control_].modulation_enabled) {
