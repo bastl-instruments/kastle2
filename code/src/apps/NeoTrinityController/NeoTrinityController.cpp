@@ -108,9 +108,17 @@ void NeoTrinityController::ToggleOperatingMode() {
 }
 
 void NeoTrinityController::SendModeCc(uint8_t channel,uint8_t side,NeoMode mode) {
-    // CC03/CC23 mode-value encoding is not specified in the 1999 CC table.
-    // Keep this transport hook inert until the three values are verified.
-    (void)channel; (void)side; (void)mode;
+    if(channel>=3 || side>=2) return;
+
+    // TEST: Neo Trinity mode selection is being probed as three adjacent
+    // MIDI-value bands: LFO 0-41, ENV 42-84, CV 85-127.
+    // Send the midpoint of each band so the test is not sensitive to edges.
+    static constexpr uint8_t kModeValues[] = {21,63,106};
+    const uint8_t cc = side==0 ? 3 : 23;
+    const uint8_t value = kModeValues[static_cast<uint8_t>(mode)];
+
+    midi::Message msg(midi::Message::Type::CONTROL_CHANGE,channel,cc,value);
+    Kastle2::midi.Send(&msg);
 }
 
 void NeoTrinityController::SetSideMode(uint8_t ch,uint8_t side,NeoMode mode) {
