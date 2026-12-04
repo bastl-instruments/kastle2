@@ -47,6 +47,12 @@ void NeoTrinityController::Init() {
     mod_initialized_.fill(false);
     mod_active_.fill(false);
     mod_last_change_ms_.fill(0);
+    overlay_masks_.fill(0);
+    overlay_assigning_ = false;
+    overlay_target_pot_ = -1;
+    overlay_preview_mask_ = channel_mask_;
+    overlay_confirm_mask_ = 0;
+    overlay_confirm_started_ms_ = 0;
     led_feedback_until_ = 0;
     SendModeCc(0,0,neo_mode_);
 }
@@ -115,6 +121,9 @@ void NeoTrinityController::SetChannelMask(uint8_t mask) {
     mask &= 0x07;
     if(mask==0 || mask==channel_mask_) return;
     channel_mask_=mask;
+    // A global mask change resets every per-knob destination.
+    overlay_masks_.fill(0);
+    overlay_confirm_mask_=0;
     for(uint8_t local=0;local<3;++local) {
         if(!(channel_mask_&(1u<<local))) continue;
         const uint8_t channel=static_cast<uint8_t>(bank_index_*kMidiChannelsPerBank+local);
@@ -190,10 +199,68 @@ void NeoTrinityController::HandleShiftGesture() {
     }
 }
 
+void NeoTrinityController::HandleOverlayGesture() {
+    const bool shift=Kastle2::hw.Pressed(Hardware::Button::SHIFT);
+    const bool mode=Kastle2::hw.Pressed(Hardware::Button::MODE);
+
+    // MODE alone enters overlay assignment. SHIFT+MODE remains the bank chord.
+    if(Kastle2::hw.JustPressed(Hardware::Button::MODE) && !shift) {
+        overlay_assigning_=true;
+        overlay_target_pot_=-1;
+        overlay_preview_mask_=channel_mask_;
+        overlay_mask_baseline_=ReadPot(2);
+        overlay_pot_baselines_.fill(0);
+        for(size_t p : {size_t(1),size_t(3),size_t(4),size_t(5)})
+            overlay_pot_baselines_[p]=ReadPot(p);
+        mode_gesture_used_=true;
+    }
+
+    if(overlay_assigning_ && mode && !shift) {
+        // The first eligible control knob moved selects the overlay target.
+        if(overlay_target_pot_<0) {
+            constexpr size_t targets[] = {1,3,4,5};
+            for(size_t p : targets) {
+                if(PotMoved(ReadPot(p),overlay_pot_baselines_[p])) {
+                    overlay_target_pot_=static_cast<int8_t>(p);
+                    break;
+                }
+            }
+        }
+
+        // Knob 3 previews one of the seven channel masks.
+        const uint16_t mask_pot=ReadPot(2);
+        if(PotMoved(mask_pot,overlay_mask_baseline_)) {
+            const uint8_t index=static_cast<uint8_t>(
+                std::min<uint16_t>((static_cast<uint32_t>(mask_pot)*7u)/4096u,6));
+            overlay_preview_mask_=kChannelMasks[index];
+            overlay_mask_baseline_=mask_pot;
+        }
+    }
+
+    if(Kastle2::hw.JustReleased(Hardware::Button::MODE) && overlay_assigning_) {
+        if(overlay_target_pot_>=0 && overlay_preview_mask_!=0) {
+            overlay_masks_[static_cast<size_t>(overlay_target_pot_)]=overlay_preview_mask_;
+            overlay_confirm_mask_=overlay_preview_mask_;
+            overlay_confirm_started_ms_=to_ms_since_boot(get_absolute_time());
+        }
+        overlay_assigning_=false;
+        overlay_target_pot_=-1;
+        mode_gesture_used_=true;
+    }
+
+    // If SHIFT joins an in-progress assignment, cancel it cleanly.
+    if(overlay_assigning_ && shift) {
+        overlay_assigning_=false;
+        overlay_target_pot_=-1;
+        mode_gesture_used_=true;
+    }
+}
+
 void NeoTrinityController::SendPotCc(size_t pot,uint8_t cc_left,uint8_t cc_right,uint8_t value) {
     if(pot>=kPots) return;
+    const uint8_t destination_mask=overlay_masks_[pot]?overlay_masks_[pot]:channel_mask_;
     for(uint8_t local=0;local<3;++local) {
-        if(!(channel_mask_&(1u<<local))) continue;
+        if(!(destination_mask&(1u<<local))) continue;
         const uint8_t ch=static_cast<uint8_t>(bank_index_*kMidiChannelsPerBank+local);
         const uint8_t first=side_mode_==SideMode::RIGHT?1:0;
         const uint8_t last=side_mode_==SideMode::LEFT?0:1;
@@ -307,8 +374,23 @@ void NeoTrinityController::UpdateLeds() {
         case SideMode::VOICE: Kastle2::hw.SetLed(Hardware::Led::LED_1,255,255,255); break;
         }
     }
+    uint8_t led_mask=channel_mask_;
+    bool led_enabled=true;
+    if(overlay_assigning_) {
+        led_mask=overlay_preview_mask_;
+    } else if(overlay_confirm_mask_!=0) {
+        const uint32_t elapsed=now-overlay_confirm_started_ms_;
+        if(elapsed<720) {
+            led_enabled=((elapsed/180u)&1u)==0;
+            led_mask=overlay_confirm_mask_;
+        } else {
+            overlay_confirm_mask_=0;
+        }
+    }
     Kastle2::hw.SetLed(Hardware::Led::LED_2,
-        (channel_mask_&1)?255:0,(channel_mask_&2)?255:0,(channel_mask_&4)?255:0);
+        led_enabled && (led_mask&1)?255:0,
+        led_enabled && (led_mask&2)?255:0,
+        led_enabled && (led_mask&4)?255:0);
     const uint32_t half_period_ms=static_cast<uint32_t>(500.0f/std::max(lfo_rate_hz_,0.05f));
     const bool lfo_led_on=((now/std::max<uint32_t>(half_period_ms,1u))&1u)==0;
     uint8_t red=0,green=0,blue=0;
@@ -323,11 +405,12 @@ void NeoTrinityController::UpdateLeds() {
 
 void NeoTrinityController::UiLoop() {
     HandleShiftGesture();
+    HandleOverlayGesture();
     UpdateModulationActivity(to_ms_since_boot(get_absolute_time()));
     // MODE tap advances arrangement unless it participated in SHIFT+MODE.
     // The chord is consumed in HandleShiftGesture().
 
-    if(!Kastle2::hw.Pressed(Hardware::Button::SHIFT))
+    if(!Kastle2::hw.Pressed(Hardware::Button::SHIFT) && !overlay_assigning_)
         UpdateDirectControls();
     UpdateLeds();
 }
