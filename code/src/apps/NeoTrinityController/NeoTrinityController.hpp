@@ -30,6 +30,7 @@ private:
     static constexpr size_t kPots = 7;
     static constexpr size_t kModInputs = 3;
     static constexpr uint16_t kModActivityThreshold = 28;
+    static constexpr uint16_t kResetVoltageThreshold = 28;
     static constexpr uint32_t kModIdleTimeoutMs = 2000;
     static constexpr std::array<Hardware::AnalogInput,kModInputs> kModInputPins = {
         Hardware::AnalogInput::PITCH_1,
@@ -52,6 +53,9 @@ private:
     uint8_t bank_index_ = 0;
     NeoMode neo_mode_ = NeoMode::LFO;
     uint8_t channel_mask_ = 1;
+    uint8_t last_effective_mask_ = 1;
+    bool reset_voltage_active_ = false;
+    uint32_t reset_last_voltage_ms_ = 0;
     // Zero means use the global mask; nonzero values are per-knob overlays.
     std::array<uint8_t,kPots> overlay_masks_ = {};
     std::array<uint16_t,kPots> overlay_pot_baselines_ = {};
@@ -92,6 +96,8 @@ private:
     void SendPotCc(size_t pot,uint8_t cc_left,uint8_t cc_right,uint8_t value);
     void SendModeSpecificPot(uint8_t value);
     void UpdateModulationActivity(uint32_t now);
+    void UpdateResetMaskModulation(uint32_t now);
+    uint8_t GetEffectiveGlobalMask() const;
     uint16_t ApplyAttenuverter(size_t input,uint16_t knob_value) const;
     void UpdateDirectControls();
     void UpdateLeds();
