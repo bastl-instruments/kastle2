@@ -52,6 +52,15 @@ private:
     uint8_t bank_index_ = 0;
     NeoMode neo_mode_ = NeoMode::LFO;
     uint8_t channel_mask_ = 1;
+    // Zero means use the global mask; nonzero values are per-knob overlays.
+    std::array<uint8_t,kPots> overlay_masks_ = {};
+    std::array<uint16_t,kPots> overlay_pot_baselines_ = {};
+    bool overlay_assigning_ = false;
+    int8_t overlay_target_pot_ = -1;
+    uint16_t overlay_mask_baseline_ = 0;
+    uint8_t overlay_preview_mask_ = 1;
+    uint8_t overlay_confirm_mask_ = 0;
+    uint32_t overlay_confirm_started_ms_ = 0;
     float lfo_rate_hz_ = 1.0f;
     uint8_t last_mode_value_ = 255;
     uint8_t last_sent_[kPots][15][2] = {};
@@ -70,6 +79,7 @@ private:
     static uint8_t ToCcValue(uint16_t raw);
     static bool PotMoved(uint16_t now,uint16_t before,uint16_t threshold=kGestureThreshold);
     void HandleShiftGesture();
+    void HandleOverlayGesture();
     void CycleArrangement(bool forward);
     void SetArrangement(SideMode mode);
     void SetChannelMask(uint8_t mask);
