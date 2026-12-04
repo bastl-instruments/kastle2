@@ -3,11 +3,14 @@ name: Build Neo Trinity Controller
 
 on:
   push:
-    branches: [neo-trinity-controller, neo-trinity-controller-v2]
+    branches:
+      - main
+      - neo-trinity-controller
+      - neo-trinity-controller-v2
+      - feature/neo-trinity-controller-v2
   pull_request:
     branches: [main]
   workflow_dispatch:
-
 jobs:
   build:
     runs-on: ubuntu-latest
