@@ -29,6 +29,9 @@ void NeoTrinityController::Init() {
     bank_index_ = 0;
     neo_mode_ = NeoMode::LFO;
     channel_mask_ = 1;
+    last_effective_mask_ = channel_mask_;
+    reset_voltage_active_ = false;
+    reset_last_voltage_ms_ = to_ms_since_boot(get_absolute_time());
     lfo_rate_hz_ = 1.0f;
     last_mode_value_ = 255;
     for (auto &pot : last_sent_)
@@ -91,8 +94,9 @@ void NeoTrinityController::SetNeoMode(NeoMode mode) {
     neo_mode_=mode;
     last_mode_value_=static_cast<uint8_t>(mode);
     const uint8_t side=side_mode_==SideMode::LEFT?0:1;
+    const uint8_t effective_mask=GetEffectiveGlobalMask();
     for(uint8_t local=0;local<3;++local)
-        if(channel_mask_&(1u<<local))
+        if(effective_mask&(1u<<local))
             SendModeCc(static_cast<uint8_t>(bank_index_*kMidiChannelsPerBank+local),side,neo_mode_);
     for(auto &pot:last_sent_)
         for(auto &channel:pot)
@@ -102,14 +106,15 @@ void NeoTrinityController::SetNeoMode(NeoMode mode) {
 void NeoTrinityController::SetArrangement(SideMode mode) {
     if(mode==side_mode_) return;
     side_mode_=mode;
+    const uint8_t effective_mask=GetEffectiveGlobalMask();
     if(side_mode_==SideMode::VOICE) {
         for(uint8_t local=0;local<3;++local)
-            if(channel_mask_&(1u<<local))
+            if(effective_mask&(1u<<local))
                 SendVoicePair(static_cast<uint8_t>(bank_index_*kMidiChannelsPerBank+local));
     } else {
         const uint8_t side=side_mode_==SideMode::LEFT?0:1;
         for(uint8_t local=0;local<3;++local)
-            if(channel_mask_&(1u<<local))
+            if(effective_mask&(1u<<local))
                 SendModeCc(static_cast<uint8_t>(bank_index_*kMidiChannelsPerBank+local),side,neo_mode_);
     }
     for(auto &pot:last_sent_)
@@ -124,12 +129,14 @@ void NeoTrinityController::SetChannelMask(uint8_t mask) {
     // A global mask change resets every per-knob destination.
     overlay_masks_.fill(0);
     overlay_confirm_mask_=0;
+    const uint8_t effective_mask=GetEffectiveGlobalMask();
     for(uint8_t local=0;local<3;++local) {
-        if(!(channel_mask_&(1u<<local))) continue;
+        if(!(effective_mask&(1u<<local))) continue;
         const uint8_t channel=static_cast<uint8_t>(bank_index_*kMidiChannelsPerBank+local);
         if(side_mode_==SideMode::VOICE) SendVoicePair(channel);
         else SendModeCc(channel,side_mode_==SideMode::LEFT?0:1,neo_mode_);
     }
+    last_effective_mask_=effective_mask;
     for(auto &pot:last_sent_)
         for(auto &channel:pot)
             for(auto &value:channel) value=255;
@@ -138,12 +145,14 @@ void NeoTrinityController::SetChannelMask(uint8_t mask) {
 void NeoTrinityController::SetBank(uint8_t bank) {
     if(bank>=kBankCount || bank==bank_index_) return;
     bank_index_=bank;
+    const uint8_t effective_mask=GetEffectiveGlobalMask();
     for(uint8_t local=0;local<3;++local) {
-        if(!(channel_mask_&(1u<<local))) continue;
+        if(!(effective_mask&(1u<<local))) continue;
         const uint8_t channel=static_cast<uint8_t>(bank_index_*kMidiChannelsPerBank+local);
         if(side_mode_==SideMode::VOICE) SendVoicePair(channel);
         else SendModeCc(channel,side_mode_==SideMode::LEFT?0:1,neo_mode_);
     }
+    last_effective_mask_=effective_mask;
     for(auto &pot:last_sent_)
         for(auto &channel:pot)
             for(auto &value:channel) value=255;
@@ -227,14 +236,17 @@ void NeoTrinityController::HandleOverlayGesture() {
             }
         }
 
-        // Knob 3 previews one of the seven channel masks.
-        const uint16_t mask_pot=ReadPot(2);
-        if(PotMoved(mask_pot,overlay_mask_baseline_)) {
-            const uint8_t index=static_cast<uint8_t>(
-                std::min<uint16_t>((static_cast<uint32_t>(mask_pot)*7u)/4096u,6));
-            overlay_preview_mask_=kChannelMasks[index];
-            overlay_mask_changed_=true;
-            overlay_mask_baseline_=mask_pot;
+        // Once a target knob is selected, knob 3 previews its overlay mask.
+        // Before that, MODE+knob 3 is reserved for RESET attenuverter depth.
+        if(overlay_target_pot_>=0) {
+            const uint16_t mask_pot=ReadPot(2);
+            if(PotMoved(mask_pot,overlay_mask_baseline_)) {
+                const uint8_t index=static_cast<uint8_t>(
+                    std::min<uint16_t>((static_cast<uint32_t>(mask_pot)*7u)/4096u,6));
+                overlay_preview_mask_=kChannelMasks[index];
+                overlay_mask_changed_=true;
+                overlay_mask_baseline_=mask_pot;
+            }
         }
     }
 
@@ -252,7 +264,7 @@ void NeoTrinityController::HandleOverlayGesture() {
         }
         overlay_assigning_=false;
         overlay_target_pot_=-1;
-        mode_gesture_used_=true;
+        // A MODE tap with no overlay target remains an arrangement-cycle tap.
     }
 
     // If SHIFT joins an in-progress assignment, cancel it cleanly.
@@ -265,7 +277,7 @@ void NeoTrinityController::HandleOverlayGesture() {
 
 void NeoTrinityController::SendPotCc(size_t pot,uint8_t cc_left,uint8_t cc_right,uint8_t value) {
     if(pot>=kPots) return;
-    const uint8_t destination_mask=overlay_masks_[pot]?overlay_masks_[pot]:channel_mask_;
+    const uint8_t destination_mask=overlay_masks_[pot]?overlay_masks_[pot]:GetEffectiveGlobalMask();
     for(uint8_t local=0;local<3;++local) {
         if(!(destination_mask&(1u<<local))) continue;
         const uint8_t ch=static_cast<uint8_t>(bank_index_*kMidiChannelsPerBank+local);
@@ -280,8 +292,9 @@ void NeoTrinityController::SendPotCc(size_t pot,uint8_t cc_left,uint8_t cc_right
     }
 }
 void NeoTrinityController::SendModeSpecificPot(uint8_t value) {
+    const uint8_t effective_mask=GetEffectiveGlobalMask();
     for(uint8_t local=0;local<3;++local) {
-        if(!(channel_mask_&(1u<<local))) continue;
+        if(!(effective_mask&(1u<<local))) continue;
         const uint8_t ch=static_cast<uint8_t>(bank_index_*kMidiChannelsPerBank+local);
         if(side_mode_==SideMode::VOICE) {
             if(last_sent_[2][ch][0]!=value) {
@@ -304,6 +317,61 @@ void NeoTrinityController::SendModeSpecificPot(uint8_t value) {
             }
         }
     }
+}
+
+uint8_t NeoTrinityController::GetEffectiveGlobalMask() const {
+    if(!reset_voltage_active_ || !Kastle2::hw.Pressed(Hardware::Button::MODE) ||
+       (overlay_assigning_ && overlay_target_pot_>=0))
+        return channel_mask_;
+
+    // MODE + LFO MOD attenuverts the RESET voltage. The knob center is zero;
+    // positive/negative travel applies up to +/-3 steps in the circular mask list.
+    const int32_t attenuverter=static_cast<int32_t>(ReadPot(2))-2048;
+    const int32_t reset_cv=std::clamp<int32_t>(
+        Kastle2::hw.GetAnalogValue(Hardware::AnalogInput::RESET),0,4095);
+    const int32_t numerator=reset_cv*attenuverter*3;
+    constexpr int32_t denominator=4095*2048;
+    const int32_t offset=numerator>=0
+        ? (numerator+denominator/2)/denominator
+        : (numerator-denominator/2)/denominator;
+
+    uint8_t base_index=0;
+    for(uint8_t i=0;i<7;++i) {
+        if(kChannelMasks[i]==channel_mask_) {
+            base_index=i;
+            break;
+        }
+    }
+    const int32_t wrapped=(static_cast<int32_t>(base_index)+offset+7*4)%7;
+    return kChannelMasks[static_cast<uint8_t>(wrapped)];
+}
+
+void NeoTrinityController::UpdateResetMaskModulation(uint32_t now) {
+    const int32_t raw=std::clamp<int32_t>(
+        Kastle2::hw.GetAnalogValue(Hardware::AnalogInput::RESET),0,4095);
+    if(raw>kResetVoltageThreshold) {
+        reset_voltage_active_=true;
+        reset_last_voltage_ms_=now;
+    } else if(now-reset_last_voltage_ms_>=kModIdleTimeoutMs) {
+        reset_voltage_active_=false;
+    }
+
+    const uint8_t effective_mask=GetEffectiveGlobalMask();
+    if(effective_mask==last_effective_mask_) return;
+
+    // Reassert mode configuration on channels newly selected by the CV offset.
+    for(uint8_t local=0;local<3;++local) {
+        if(!(effective_mask&(1u<<local))) continue;
+        const uint8_t channel=static_cast<uint8_t>(bank_index_*kMidiChannelsPerBank+local);
+        if(side_mode_==SideMode::VOICE) SendVoicePair(channel);
+        else SendModeCc(channel,side_mode_==SideMode::LEFT?0:1,neo_mode_);
+    }
+    last_effective_mask_=effective_mask;
+
+    // Force current physical values to the newly selected destinations.
+    for(auto &pot:last_sent_)
+        for(auto &channel:pot)
+            for(auto &value:channel) value=255;
 }
 
 void NeoTrinityController::UpdateModulationActivity(uint32_t now) {
@@ -345,10 +413,11 @@ void NeoTrinityController::UpdateDirectControls() {
         SetNeoMode(static_cast<NeoMode>(band));
     }
 
-    // Knob 2: MUTE. Knob 3: mode-specific shape / quantizer destination.
-    // Mode Mod (MODE input) becomes an attenuverter only while its signal is moving.
+    // Knob 2: MUTE. Knob 3 normally controls the mode-specific destination.
+    // While MODE is held without an overlay target, knob 3 is RESET attenuverter depth.
     SendPotCc(1,kCcMuteLeft,kCcMuteRight,ToCcValue(ReadPot(1)));
-    SendModeSpecificPot(ToCcValue(ApplyAttenuverter(2,ReadPot(2))));
+    if(!Kastle2::hw.Pressed(Hardware::Button::MODE))
+        SendModeSpecificPot(ToCcValue(ApplyAttenuverter(2,ReadPot(2))));
 
     // Knob 4: BIPOLAR. Pitch Mod (PITCH_1) -> RATE; Timbre Mod (PARAM_1)
     // -> ATTENUVERSION. Each knob is direct when its CV input has been idle.
@@ -413,11 +482,14 @@ void NeoTrinityController::UpdateLeds() {
 void NeoTrinityController::UiLoop() {
     HandleOverlayGesture();
     HandleShiftGesture();
-    UpdateModulationActivity(to_ms_since_boot(get_absolute_time()));
+    const uint32_t now=to_ms_since_boot(get_absolute_time());
+    UpdateModulationActivity(now);
+    UpdateResetMaskModulation(now);
     // MODE tap advances arrangement unless it participated in SHIFT+MODE.
     // The chord is consumed in HandleShiftGesture().
 
-    if(!Kastle2::hw.Pressed(Hardware::Button::SHIFT) && !overlay_assigning_)
+    if(!Kastle2::hw.Pressed(Hardware::Button::SHIFT) &&
+       (!overlay_assigning_ || overlay_target_pot_<0))
         UpdateDirectControls();
     UpdateLeds();
 }
