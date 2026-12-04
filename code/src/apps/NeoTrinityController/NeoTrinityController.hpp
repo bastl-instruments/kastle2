@@ -59,6 +59,7 @@ private:
     int8_t overlay_target_pot_ = -1;
     uint16_t overlay_mask_baseline_ = 0;
     uint8_t overlay_preview_mask_ = 1;
+    bool overlay_mask_changed_ = false;
     uint8_t overlay_confirm_mask_ = 0;
     uint32_t overlay_confirm_started_ms_ = 0;
     float lfo_rate_hz_ = 1.0f;
