@@ -213,7 +213,6 @@ void NeoTrinityController::HandleOverlayGesture() {
         overlay_pot_baselines_.fill(0);
         constexpr size_t targets[] = {1,3,4,5};
         for(size_t p : targets) overlay_pot_baselines_[p]=ReadPot(p);
-        mode_gesture_used_=true;
     }
 
     if(overlay_assigning_ && mode && !shift) {
@@ -240,10 +239,16 @@ void NeoTrinityController::HandleOverlayGesture() {
     }
 
     if(Kastle2::hw.JustReleased(Hardware::Button::MODE) && overlay_assigning_) {
-        if(overlay_target_pot_>=0 && overlay_mask_changed_ && overlay_preview_mask_!=0) {
-            overlay_masks_[static_cast<size_t>(overlay_target_pot_)]=overlay_preview_mask_;
-            overlay_confirm_mask_=overlay_preview_mask_;
-            overlay_confirm_started_ms_=to_ms_since_boot(get_absolute_time());
+        if(overlay_target_pot_>=0) {
+            mode_gesture_used_=true;
+            if(overlay_mask_changed_ && overlay_preview_mask_!=0) {
+                const size_t target=static_cast<size_t>(overlay_target_pot_);
+                overlay_masks_[target]=overlay_preview_mask_;
+                for(auto &channel:last_sent_[target])
+                    for(auto &value:channel) value=255;
+                overlay_confirm_mask_=overlay_preview_mask_;
+                overlay_confirm_started_ms_=to_ms_since_boot(get_absolute_time());
+            }
         }
         overlay_assigning_=false;
         overlay_target_pot_=-1;
@@ -406,8 +411,8 @@ void NeoTrinityController::UpdateLeds() {
 }
 
 void NeoTrinityController::UiLoop() {
-    HandleShiftGesture();
     HandleOverlayGesture();
+    HandleShiftGesture();
     UpdateModulationActivity(to_ms_since_boot(get_absolute_time()));
     // MODE tap advances arrangement unless it participated in SHIFT+MODE.
     // The chord is consumed in HandleShiftGesture().
