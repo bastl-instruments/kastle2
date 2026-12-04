@@ -32,6 +32,7 @@ void NeoTrinityController::Init() {
     last_effective_mask_ = channel_mask_;
     reset_voltage_active_ = false;
     reset_last_voltage_ms_ = to_ms_since_boot(get_absolute_time());
+    reset_last_value_ = 0;
     lfo_rate_hz_ = 1.0f;
     last_mode_value_ = 255;
     for (auto &pot : last_sent_)
@@ -327,8 +328,7 @@ uint8_t NeoTrinityController::GetEffectiveGlobalMask() const {
     // MODE + LFO MOD attenuverts the RESET voltage. The knob center is zero;
     // positive/negative travel applies up to +/-3 steps in the circular mask list.
     const int32_t attenuverter=static_cast<int32_t>(ReadPot(2))-2048;
-    const int32_t reset_cv=std::clamp<int32_t>(
-        Kastle2::hw.GetAnalogValue(Hardware::AnalogInput::RESET),0,4095);
+    const int32_t reset_cv=reset_last_value_;
     const int32_t numerator=reset_cv*attenuverter*3;
     constexpr int32_t denominator=4095*2048;
     const int32_t offset=numerator>=0
@@ -352,8 +352,10 @@ void NeoTrinityController::UpdateResetMaskModulation(uint32_t now) {
     if(raw>kResetVoltageThreshold) {
         reset_voltage_active_=true;
         reset_last_voltage_ms_=now;
+        reset_last_value_=static_cast<uint16_t>(raw);
     } else if(now-reset_last_voltage_ms_>=kModIdleTimeoutMs) {
         reset_voltage_active_=false;
+        reset_last_value_=0;
     }
 
     const uint8_t effective_mask=GetEffectiveGlobalMask();
@@ -407,7 +409,7 @@ uint16_t NeoTrinityController::ApplyAttenuverter(size_t input,uint16_t knob_valu
 
 void NeoTrinityController::UpdateDirectControls() {
     // Knob 1 selects the output mode; it is not a continuous parameter control.
-    if(side_mode_!=SideMode::VOICE) {
+    if(side_mode_!=SideMode::VOICE && !Kastle2::hw.Pressed(Hardware::Button::MODE)) {
         const uint16_t p1=ReadPot(0);
         const uint8_t band=static_cast<uint8_t>(std::min<uint16_t>((static_cast<uint32_t>(p1)*3u)/4096u,2));
         SetNeoMode(static_cast<NeoMode>(band));
