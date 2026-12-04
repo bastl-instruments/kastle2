@@ -208,10 +208,11 @@ void NeoTrinityController::HandleOverlayGesture() {
         overlay_assigning_=true;
         overlay_target_pot_=-1;
         overlay_preview_mask_=channel_mask_;
+        overlay_mask_changed_=false;
         overlay_mask_baseline_=ReadPot(2);
         overlay_pot_baselines_.fill(0);
-        for(size_t p : {size_t(1),size_t(3),size_t(4),size_t(5)})
-            overlay_pot_baselines_[p]=ReadPot(p);
+        constexpr size_t targets[] = {1,3,4,5};
+        for(size_t p : targets) overlay_pot_baselines_[p]=ReadPot(p);
         mode_gesture_used_=true;
     }
 
@@ -233,12 +234,13 @@ void NeoTrinityController::HandleOverlayGesture() {
             const uint8_t index=static_cast<uint8_t>(
                 std::min<uint16_t>((static_cast<uint32_t>(mask_pot)*7u)/4096u,6));
             overlay_preview_mask_=kChannelMasks[index];
+            overlay_mask_changed_=true;
             overlay_mask_baseline_=mask_pot;
         }
     }
 
     if(Kastle2::hw.JustReleased(Hardware::Button::MODE) && overlay_assigning_) {
-        if(overlay_target_pot_>=0 && overlay_preview_mask_!=0) {
+        if(overlay_target_pot_>=0 && overlay_mask_changed_ && overlay_preview_mask_!=0) {
             overlay_masks_[static_cast<size_t>(overlay_target_pot_)]=overlay_preview_mask_;
             overlay_confirm_mask_=overlay_preview_mask_;
             overlay_confirm_started_ms_=to_ms_since_boot(get_absolute_time());
