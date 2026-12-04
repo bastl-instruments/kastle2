@@ -56,6 +56,7 @@ private:
     uint8_t last_effective_mask_ = 1;
     bool reset_voltage_active_ = false;
     uint32_t reset_last_voltage_ms_ = 0;
+    uint16_t reset_last_value_ = 0;
     // Zero means use the global mask; nonzero values are per-knob overlays.
     std::array<uint8_t,kPots> overlay_masks_ = {};
     std::array<uint16_t,kPots> overlay_pot_baselines_ = {};
