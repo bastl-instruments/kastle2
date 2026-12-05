@@ -39,8 +39,7 @@ void NeoTrinityController::Init() {
     mod_active_.fill(false);
     mod_last_change_ms_.fill(0);
     led_feedback_until_ = 0;
-    DispatchMacro(0, ToCcValue(ApplyAttenuverter(
-        0, static_cast<uint16_t>(kModeValues[static_cast<uint8_t>(neo_mode_)] * 4095u / 127u))));
+    DispatchMacro(0, kModeValues[static_cast<uint8_t>(neo_mode_)]);
 }
 void NeoTrinityController::DeInit() {}
 
@@ -280,7 +279,11 @@ void NeoTrinityController::UpdateDirectControls() {
     const float normalized = static_cast<float>(ReadPot(6)) / 4095.0f;
     lfo_rate_hz_ = kMinLfoHz + normalized * (kMaxLfoHz - kMinLfoHz);
     Kastle2::base.GetLfo().SetFrequency(lfo_rate_hz_);
-    DispatchMacro(0, kModeValues[static_cast<uint8_t>(neo_mode_)]);
+    // Macro 1's MODE_SELECT assignment remains categorical; any additional
+    // continuous assignments on that macro receive the modulated value.
+    const uint16_t mode_macro_value = static_cast<uint16_t>(
+        kModeValues[static_cast<uint8_t>(neo_mode_)] * 4095u / 127u);
+    DispatchMacro(0, ToCcValue(ApplyAttenuverter(0, mode_macro_value)));
 }
 void NeoTrinityController::UpdateLeds() {
     const uint32_t now=to_ms_since_boot(get_absolute_time());
