@@ -39,7 +39,8 @@ void NeoTrinityController::Init() {
     mod_active_.fill(false);
     mod_last_change_ms_.fill(0);
     led_feedback_until_ = 0;
-    DispatchMacro(0, kModeValues[static_cast<uint8_t>(neo_mode_)]);
+    DispatchMacro(0, ToCcValue(ApplyAttenuverter(
+        0, static_cast<uint16_t>(kModeValues[static_cast<uint8_t>(neo_mode_)] * 4095u / 127u))));
 }
 void NeoTrinityController::DeInit() {}
 
@@ -174,9 +175,6 @@ void NeoTrinityController::LoadDefaultConfiguration() {
     config_.hardware.modulation_activity_threshold = kModActivityThreshold;
     config_.hardware.modulation_idle_timeout_ms = kModIdleTimeoutMs;
     config_.hardware.knob_sides.fill(Side::LEFT);
-    config_.hardware.modulation_routes[0] = {true, ModSource::PITCH_MOD, 4, 127};
-    config_.hardware.modulation_routes[1] = {true, ModSource::TIMBRE_MOD, 5, 127};
-    config_.hardware.modulation_routes[2] = {true, ModSource::MODE_MOD, 2, 127};
     config_.page_count = 1;
     ControlPage &page = config_.pages[0];
     page.id = "default";
@@ -270,12 +268,15 @@ void NeoTrinityController::UpdateDirectControls() {
                         for (auto &side : channel) side = 255;
         }
     }
-    DispatchMacro(1, ToCcValue(ReadPot(1)));
+    // Each physical patchbay input modulates the macro at the same index.
+    // Apply modulation before dispatch so every assignment in a macro receives
+    // the same effective value.
+    DispatchMacro(1, ToCcValue(ApplyAttenuverter(1, ReadPot(1))));
     if (!Kastle2::hw.Pressed(Hardware::Button::MODE))
         DispatchMacro(2, ToCcValue(ApplyAttenuverter(2, ReadPot(2))));
-    DispatchMacro(3, ToCcValue(ReadPot(3)));
-    DispatchMacro(4, ToCcValue(ApplyAttenuverter(0, ReadPot(4))));
-    DispatchMacro(5, ToCcValue(ApplyAttenuverter(1, ReadPot(5))));
+    DispatchMacro(3, ToCcValue(ApplyAttenuverter(3, ReadPot(3))));
+    DispatchMacro(4, ToCcValue(ApplyAttenuverter(4, ReadPot(4))));
+    DispatchMacro(5, ToCcValue(ApplyAttenuverter(5, ReadPot(5))));
     const float normalized = static_cast<float>(ReadPot(6)) / 4095.0f;
     lfo_rate_hz_ = kMinLfoHz + normalized * (kMaxLfoHz - kMinLfoHz);
     Kastle2::base.GetLfo().SetFrequency(lfo_rate_hz_);
