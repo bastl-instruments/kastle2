@@ -24,7 +24,7 @@ For each physical knob 1–6:
 6. Resolve the CC from the assignment base CC and A–F channel pair.
 7. Send the same normalized value to every assignment and cache by assignment/MIDI channel.
 
-Neo Trinity channels A/B share the device's first MIDI channel, C/D share its second, and E/F share its third. A/C/E use the assignment's base CC; B/D/F use base CC + 20. The editor displays the resolved MIDI channel and CC, while the exported configuration retains the device, A–F channel, and base CC.
+Neo Trinity channels A/B share the device's first MIDI channel, C/D share its second, and E/F share its third. A/C/E use the assignment's base CC; B/D/F use base CC + 20. The editor displays the resolved MIDI channel and CC, while the exported configuration retains the device, A–F channel, and base CC. For `MODE_PARAMETER`, the firmware chooses base CC 12, 15, or 18 according to the active LFO/ENV/CV mode before applying the B/D/F offset.
 The assignment list is intentionally ordered. Duplicate parameter destinations are permitted; the firmware sends each configured assignment in order.
 
 ## Explicit Neo Trinity channel selection
