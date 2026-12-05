@@ -35,7 +35,6 @@ enum class ParameterKind : uint8_t {
 };
 
 enum class Side : uint8_t { LEFT, RIGHT };
-enum class ModSource : uint8_t { PITCH_MOD, TIMBRE_MOD, MODE_MOD };
 
 struct RgbColor {
     uint8_t red = 0;
@@ -77,13 +76,6 @@ struct ControlPage {
     std::array<KnobMacro, kKnobCount> knobs{};
 };
 
-struct ModulationRoute {
-    bool enabled = false;
-    ModSource source = ModSource::PITCH_MOD;
-    uint8_t target_knob = 0; // zero-based physical knob
-    uint8_t depth = 127;     // normalized modulation amount
-};
-
 struct PatchSettings {
     uint8_t device_count = 1;
     uint8_t first_midi_channel = 1;
@@ -94,7 +86,6 @@ struct HardwareSettings {
     bool voice_mode_startup_enabled = false;
     uint16_t modulation_activity_threshold = 28;
     uint16_t modulation_idle_timeout_ms = 2000;
-    std::array<ModulationRoute, 3> modulation_routes{};
 };
 
 struct ControlConfiguration {
