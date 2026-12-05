@@ -65,7 +65,7 @@ LED 2 now displays the active page's configured RGB color.
 
 ## Patchbay modulation
 
-Modulation is routed by configuration rather than hard-coded to a fixed parameter name. A route identifies a source (Pitch, Timbre, or Mode), a target physical knob, and a depth. The target knob's macro remains unchanged; modulation modifies the normalized value before it is fanned out to all assignments in that macro.
+Modulation is routed by configuration rather than hard-coded to a fixed parameter name. A route identifies a source (Pitch, Timbre, or Mode), a target physical knob, and a depth. The target knob's macro remains unchanged; modulation modifies the normalized value before it is fanned out to all assignments in that macro. The current runtime still applies the established Pitch → knob 5 (RATE), Timbre → knob 6 (ATTENUVERSION), and Mode → knob 3 (mode parameter) routes directly. The configuration model contains route definitions, but dispatching from those definitions is a subsequent integration step; the 28-ADC-unit activity threshold and 2000 ms idle timeout are retained.
 
 The current activity-detection behavior (ADC change threshold and idle timeout) can remain as the default source activation policy. The browser schema should expose these settings before claiming full configuration coverage.
 
@@ -88,9 +88,9 @@ The runtime has now removed the fixed bank index, global channel mask, per-knob 
 1. Add a default one-page configuration equivalent to the current six direct controls.
 2. Replace fixed knob send calls with the macro dispatcher and per-assignment cache.
 3. Replace bank/arrangement gestures with page cycling and per-knob SHIFT+turn side selection. (Implemented.)
-4. Replace global side mode with the VOICE override.
-5. Drive LED 2 from the active page color.
-6. Move patchbay modulation targets into configuration and verify the JSON schema exposes all modulation settings.
+4. Replace global side mode with the VOICE override. (Implemented.)
+5. Drive LED 2 from the active page color. (Implemented.)
+6. Drive patchbay modulation from the configured route definitions and verify the JSON schema exposes all modulation settings.
 7. Add a JSON-to-C++ export step and compile-time validation.
 
-Do not remove the existing firmware paths until each replacement has built and been tested on hardware.
+The retired bank/channel-mask/overlay/RESET implementation is not retained as a fallback. The remaining fixed patchbay routes are intentional compatibility behavior until configured modulation dispatch is implemented.
