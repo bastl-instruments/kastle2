@@ -31,7 +31,7 @@ void NeoTrinityController::Init() {
     Kastle2::base.GetLfo().SetFrequency(lfo_rate_hz_);
 
     shift_gesture_used_ = false;
-    bank_gesture_used_ = false;
+    shift_mode_chord_used_ = false;
     mode_gesture_used_ = false;
     for (size_t i = 0; i < neo_trinity::kKnobCount; ++i)
         shift_pot_baselines_[i] = ReadPot(i);
@@ -80,14 +80,14 @@ void NeoTrinityController::HandleShiftGesture() {
 
     if (Kastle2::hw.JustPressed(Hardware::Button::SHIFT)) {
         shift_gesture_used_ = false;
-        bank_gesture_used_ = false;
+        shift_mode_chord_used_ = false;
         for (size_t i = 0; i < neo_trinity::kKnobCount; ++i)
             shift_pot_baselines_[i] = ReadPot(i);
     }
 
     // SHIFT+MODE advances one page; the chord consumes both button taps.
-    if (shift && mode && !bank_gesture_used_) {
-        bank_gesture_used_ = true;
+    if (shift && mode && !shift_mode_chord_used_) {
+        shift_mode_chord_used_ = true;
         shift_gesture_used_ = true;
         mode_gesture_used_ = true;
         CyclePage(true);
@@ -95,7 +95,7 @@ void NeoTrinityController::HandleShiftGesture() {
 
     // While SHIFT is held, each moved knob selects a side from its absolute
     // position: lower half = LEFT, upper half = RIGHT.
-    if (shift && !bank_gesture_used_) {
+    if (shift && !shift_mode_chord_used_) {
         for (size_t i = 0; i < neo_trinity::kKnobCount; ++i) {
             const uint16_t position = ReadPot(i);
             if (!PotMoved(position, shift_pot_baselines_[i])) continue;
@@ -115,7 +115,7 @@ void NeoTrinityController::HandleShiftGesture() {
 
     if (Kastle2::hw.JustReleased(Hardware::Button::SHIFT)) {
         if (!shift_gesture_used_) CyclePage(false);
-        bank_gesture_used_ = false;
+        shift_mode_chord_used_ = false;
         shift_gesture_used_ = false;
     }
 
