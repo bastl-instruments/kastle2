@@ -11,6 +11,7 @@
 #include "common/core/Kastle2.hpp"
 #include "common/core/midi/Message.hpp"
 #include "common/dsp/math/qmath.hpp"
+#include "NeoTrinityConfig.hpp"
 
 namespace kastle2 {
 class NeoTrinityController : public virtual App {
@@ -49,7 +50,17 @@ private:
         Hardware::AnalogInput::POT_7
     };
 
+    // Transitional legacy arrangement state; replaced by VOICE/page gestures
+    // in the next migration stage.
     SideMode side_mode_ = SideMode::LEFT;
+
+    neo_trinity::ControlConfiguration config_{};
+    uint8_t active_page_ = 0;
+    bool voice_mode_ = false;
+    std::array<neo_trinity::Side, neo_trinity::kKnobCount> knob_sides_{};
+    // Cache by physical knob, assignment slot, MIDI channel and side.
+    uint8_t assignment_last_sent_[neo_trinity::kKnobCount]
+                                 [neo_trinity::kMaxAssignmentsPerKnob][16][2]{};
     uint8_t bank_index_ = 0;
     NeoMode neo_mode_ = NeoMode::LFO;
     uint8_t channel_mask_ = 1;
@@ -101,6 +112,13 @@ private:
     uint8_t GetEffectiveGlobalMask() const;
     uint16_t ApplyAttenuverter(size_t input,uint16_t knob_value) const;
     void UpdateDirectControls();
+    void LoadDefaultConfiguration();
+    void DispatchMacro(size_t knob_index, uint8_t value);
+    void SendAssignment(size_t knob_index, size_t assignment_index,
+                        const neo_trinity::ParameterAssignment &assignment,
+                        uint8_t value, bool force_both_sides = false);
+    uint8_t ResolveAssignmentValue(const neo_trinity::ParameterAssignment &assignment,
+                                   uint8_t value) const;
     void UpdateLeds();
 };
 }
