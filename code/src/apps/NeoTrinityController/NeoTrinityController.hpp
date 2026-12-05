@@ -65,7 +65,7 @@ private:
 
     uint16_t ReadPot(size_t index) const;
     static uint8_t ToCcValue(uint16_t raw);
-    static bool PotMoved(uint16_t now,uint16_t before,uint16_t threshold=kGestureThreshold);
+    static bool PotMoved(uint16_t now,uint16_t before,uint16_t threshold);
     void HandleShiftGesture();
     void CyclePage(bool forward);
     void UpdateModulationActivity(uint32_t now);
