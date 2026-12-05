@@ -27,13 +27,17 @@ public:
     uint8_t GetId() override { return 0x41; }
 
 private:
-    static constexpr size_t kModInputs = 3;
+    static constexpr size_t kModInputs = neo_trinity::kKnobCount;
     static constexpr uint16_t kModActivityThreshold = 28;
     static constexpr uint32_t kModIdleTimeoutMs = 2000;
     static constexpr std::array<Hardware::AnalogInput,kModInputs> kModInputPins = {
+        // Fixed physical order: macro knobs 1–6 map to patchbay inputs 1–6.
         Hardware::AnalogInput::PITCH_1,
+        Hardware::AnalogInput::PITCH_2,
         Hardware::AnalogInput::PARAM_1,
-        Hardware::AnalogInput::MODE
+        Hardware::AnalogInput::PARAM_2,
+        Hardware::AnalogInput::MODE,
+        Hardware::AnalogInput::RESET
     };
     static constexpr uint16_t kGestureThreshold = 64;
     static constexpr float kMinLfoHz = 0.05f;
