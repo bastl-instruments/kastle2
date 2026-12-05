@@ -26,9 +26,9 @@ constexpr uint8_t kMidiChannelsPerBank = 3;
 
 void NeoTrinityController::Init() {
     side_mode_ = SideMode::LEFT;
-    voice_mode_ = false;
     active_page_ = 0;
     LoadDefaultConfiguration();
+    voice_mode_ = config_.hardware.voice_mode_startup_enabled;
     knob_sides_ = config_.hardware.knob_sides;
     for (auto &knob : assignment_last_sent_)
         for (auto &assignment : knob)
@@ -172,6 +172,20 @@ void NeoTrinityController::CycleBank() {
     SetBank(static_cast<uint8_t>((bank_index_+1)%kBankCount));
 }
 
+void NeoTrinityController::CyclePage(bool forward) {
+    if (config_.page_count == 0) return;
+    if (forward)
+        active_page_ = static_cast<uint8_t>((active_page_ + 1) % config_.page_count);
+    else
+        active_page_ = static_cast<uint8_t>(
+            (active_page_ + config_.page_count - 1) % config_.page_count);
+    for (auto &knob : assignment_last_sent_)
+        for (auto &assignment : knob)
+            for (auto &channel : assignment)
+                for (auto &side : channel) side = 255;
+    led_feedback_until_ = to_ms_since_boot(get_absolute_time()) + 220;
+}
+
 void NeoTrinityController::CycleArrangement(bool forward) {
     int value=static_cast<int>(side_mode_);
     value=(value+(forward?1:2))%3;
@@ -179,41 +193,54 @@ void NeoTrinityController::CycleArrangement(bool forward) {
 }
 
 void NeoTrinityController::HandleShiftGesture() {
-    if(Kastle2::hw.JustPressed(Hardware::Button::SHIFT)) {
-        shift_gesture_used_=false;
-        bank_gesture_used_=false;
-        shift_pot_baseline_=ReadPot(2);
+    const bool shift = Kastle2::hw.Pressed(Hardware::Button::SHIFT);
+    const bool mode = Kastle2::hw.Pressed(Hardware::Button::MODE);
+
+    if (Kastle2::hw.JustPressed(Hardware::Button::SHIFT)) {
+        shift_gesture_used_ = false;
+        bank_gesture_used_ = false;
+        for (size_t i = 0; i < neo_trinity::kKnobCount; ++i)
+            shift_pot_baselines_[i] = ReadPot(i);
     }
 
-    // SHIFT + MODE is a bank-change chord. It suppresses both individual
-    // button actions for this gesture.
-    if(Kastle2::hw.Pressed(Hardware::Button::SHIFT) &&
-       Kastle2::hw.Pressed(Hardware::Button::MODE) && !bank_gesture_used_) {
-        bank_gesture_used_=true;
-        shift_gesture_used_=true;
-        mode_gesture_used_=true;
-        CycleBank();
+    // SHIFT+MODE advances one page; the chord consumes both button taps.
+    if (shift && mode && !bank_gesture_used_) {
+        bank_gesture_used_ = true;
+        shift_gesture_used_ = true;
+        mode_gesture_used_ = true;
+        CyclePage(true);
     }
 
-    if(Kastle2::hw.Pressed(Hardware::Button::SHIFT) && !bank_gesture_used_) {
-        const uint16_t p3=ReadPot(2);
-        if(PotMoved(p3,shift_pot_baseline_)) {
-            shift_gesture_used_=true;
-            const uint8_t index=static_cast<uint8_t>(std::min<uint16_t>((static_cast<uint32_t>(p3)*7u)/4096u,6));
-            SetChannelMask(kChannelMasks[index]);
-            shift_pot_baseline_=p3;
+    // While SHIFT is held, each moved knob selects a side from its absolute
+    // position: lower half = LEFT, upper half = RIGHT.
+    if (shift && !bank_gesture_used_) {
+        for (size_t i = 0; i < neo_trinity::kKnobCount; ++i) {
+            const uint16_t position = ReadPot(i);
+            if (!PotMoved(position, shift_pot_baselines_[i])) continue;
+            shift_gesture_used_ = true;
+            const neo_trinity::Side selected =
+                position < 2048 ? neo_trinity::Side::LEFT : neo_trinity::Side::RIGHT;
+            if (knob_sides_[i] != selected) {
+                knob_sides_[i] = selected;
+                for (auto &slot : assignment_last_sent_[i])
+                    for (auto &channel : slot)
+                        for (auto &side : channel) side = 255;
+                led_feedback_until_ = to_ms_since_boot(get_absolute_time()) + 180;
+            }
+            shift_pot_baselines_[i] = position;
         }
     }
 
-    if(Kastle2::hw.JustReleased(Hardware::Button::SHIFT)) {
-        if(!shift_gesture_used_) CycleArrangement(false);
-        bank_gesture_used_=false;
-        shift_gesture_used_=false;
+    if (Kastle2::hw.JustReleased(Hardware::Button::SHIFT)) {
+        if (!shift_gesture_used_) CyclePage(false);
+        bank_gesture_used_ = false;
+        shift_gesture_used_ = false;
     }
 
-    if(Kastle2::hw.JustReleased(Hardware::Button::MODE)) {
-        if(!mode_gesture_used_) CycleArrangement(true);
-        mode_gesture_used_=false;
+    if (Kastle2::hw.JustReleased(Hardware::Button::MODE)) {
+        if (!mode_gesture_used_ && !shift)
+            voice_mode_ = !voice_mode_;
+        mode_gesture_used_ = false;
     }
 }
 
@@ -464,7 +491,7 @@ void NeoTrinityController::SendAssignment(
     if (knob_index >= kKnobCount || assignment_index >= kMaxAssignmentsPerKnob ||
         !IsValidAssignment(config_.patch, assignment)) return;
     const uint8_t channel = ResolveMidiChannel(config_.patch, assignment);
-    const bool both = force_both_sides || voice_mode_ || side_mode_ == SideMode::VOICE;
+    const bool both = force_both_sides || voice_mode_;
     uint8_t left_cc = assignment.base_cc;
     uint8_t right_cc = static_cast<uint8_t>(assignment.base_cc + kRightSideCcOffset);
     uint8_t left_value = value;
@@ -485,8 +512,7 @@ void NeoTrinityController::SendAssignment(
         }
     }
     const uint8_t first_side = both ? 0 :
-        ((side_mode_ == SideMode::RIGHT ||
-          (side_mode_ != SideMode::LEFT && knob_sides_[knob_index] == Side::RIGHT)) ? 1 : 0);
+        (knob_sides_[knob_index] == Side::RIGHT ? 1 : 0);
     const uint8_t last_side = both ? 1 : first_side;
     for (uint8_t side = first_side; side <= last_side; ++side) {
         const uint8_t cc = side == 0 ? left_cc : right_cc;
@@ -511,7 +537,7 @@ void NeoTrinityController::DispatchMacro(size_t knob_index, uint8_t value) {
 
 
 void NeoTrinityController::UpdateDirectControls() {
-    if (side_mode_ != SideMode::VOICE && !Kastle2::hw.Pressed(Hardware::Button::MODE)) {
+    if (!voice_mode_ && !Kastle2::hw.Pressed(Hardware::Button::MODE)) {
         const uint16_t p1 = ReadPot(0);
         const uint8_t band = static_cast<uint8_t>(std::min<uint16_t>((static_cast<uint32_t>(p1) * 3u) / 4096u, 2));
         if (static_cast<uint8_t>(neo_mode_) != band) {
@@ -552,23 +578,12 @@ void NeoTrinityController::UpdateLeds() {
         case SideMode::VOICE: Kastle2::hw.SetLed(Hardware::Led::LED_1,255,255,255); break;
         }
     }
-    uint8_t led_mask=channel_mask_;
-    bool led_enabled=true;
-    if(overlay_assigning_) {
-        led_mask=overlay_preview_mask_;
-    } else if(overlay_confirm_mask_!=0) {
-        const uint32_t elapsed=now-overlay_confirm_started_ms_;
-        if(elapsed<720) {
-            led_enabled=((elapsed/180u)&1u)==0;
-            led_mask=overlay_confirm_mask_;
-        } else {
-            overlay_confirm_mask_=0;
-        }
+    if (active_page_ < config_.page_count) {
+        const auto &color = config_.pages[active_page_].led2_color;
+        Kastle2::hw.SetLed(Hardware::Led::LED_2, color.red, color.green, color.blue);
+    } else {
+        Kastle2::hw.SetLed(Hardware::Led::LED_2, 0, 0, 0);
     }
-    Kastle2::hw.SetLed(Hardware::Led::LED_2,
-        led_enabled && (led_mask&1)?255:0,
-        led_enabled && (led_mask&2)?255:0,
-        led_enabled && (led_mask&4)?255:0);
     const uint32_t half_period_ms=static_cast<uint32_t>(500.0f/std::max(lfo_rate_hz_,0.05f));
     const bool lfo_led_on=((now/std::max<uint32_t>(half_period_ms,1u))&1u)==0;
     uint8_t red=0,green=0,blue=0;
@@ -582,16 +597,11 @@ void NeoTrinityController::UpdateLeds() {
 }
 
 void NeoTrinityController::UiLoop() {
-    HandleOverlayGesture();
     HandleShiftGesture();
     const uint32_t now=to_ms_since_boot(get_absolute_time());
     UpdateModulationActivity(now);
-    UpdateResetMaskModulation(now);
-    // MODE tap advances arrangement unless it participated in SHIFT+MODE.
-    // The chord is consumed in HandleShiftGesture().
 
-    if(!Kastle2::hw.Pressed(Hardware::Button::SHIFT) &&
-       (!overlay_assigning_ || overlay_target_pot_<0))
+    if(!Kastle2::hw.Pressed(Hardware::Button::SHIFT))
         UpdateDirectControls();
     UpdateLeds();
 }
