@@ -19,7 +19,7 @@ constexpr uint8_t kMaxPages = 16;
 constexpr uint8_t kKnobCount = 6;
 constexpr uint8_t kMaxAssignmentsPerKnob = 8;
 constexpr uint8_t kMidiCcMax = 127;
-constexpr uint8_t kRightSideCcOffset = 20;
+constexpr uint8_t kAlternateNeoChannelCcOffset = 20;
 
 enum class ParameterKind : uint8_t {
     CUSTOM,
@@ -34,8 +34,6 @@ enum class ParameterKind : uint8_t {
     CV_QUANTIZER_SCALE
 };
 
-enum class Side : uint8_t { LEFT, RIGHT };
-
 struct RgbColor {
     uint8_t red = 0;
     uint8_t green = 0;
@@ -43,9 +41,9 @@ struct RgbColor {
 };
 
 /*
- * One row in a knob macro. device_index is zero-based (A = 0).
- * local_channel is zero-based (the three channels within that device).
- * base_cc is the LEFT-side CC; RIGHT uses base_cc + kRightSideCcOffset.
+ * One row in a knob macro. device_index is zero-based. neo_channel is
+ * the selected Neo Trinity output A-F (0-5). A/B share MIDI channel 1,
+ * C/D share MIDI channel 2, E/F share MIDI channel 3; B/D/F use CC + 20.
  *
  * Aliases/comments are retained in the generated configuration for traceability
  * and future UI/diagnostic use. They are not needed by the MIDI hot path.
@@ -53,7 +51,7 @@ struct RgbColor {
 struct ParameterAssignment {
     ParameterKind kind = ParameterKind::CUSTOM;
     uint8_t device_index = 0;
-    uint8_t local_channel = 0;
+    uint8_t neo_channel = 0;
     uint8_t base_cc = 0;
     const char *parameter_label = "";
     const char *alias = "";
@@ -82,8 +80,6 @@ struct PatchSettings {
 };
 
 struct HardwareSettings {
-    std::array<Side, kKnobCount> knob_sides{};
-    bool voice_mode_startup_enabled = false;
     uint16_t modulation_activity_threshold = 28;
     uint16_t modulation_idle_timeout_ms = 2000;
 };
@@ -97,7 +93,7 @@ struct ControlConfiguration {
 
 /*
  * Resolve an assignment to a MIDI channel. The page/editor stores both the
- * device and local channel explicitly; this helper applies the chain layout.
+ * device and A-F Neo Trinity channel explicitly; this helper applies the chain layout.
  * MIDI channel values returned here are zero-based for midi::Message.
  */
 constexpr uint8_t ResolveMidiChannel(const PatchSettings &patch,
@@ -105,18 +101,25 @@ constexpr uint8_t ResolveMidiChannel(const PatchSettings &patch,
     return static_cast<uint8_t>(
         (patch.first_midi_channel - 1) +
         assignment.device_index * kChannelsPerDevice +
-        assignment.local_channel);
+        (assignment.neo_channel / 2));
+}
+
+constexpr uint8_t ResolveAssignmentCc(const ParameterAssignment &assignment) {
+    return static_cast<uint8_t>(assignment.base_cc +
+        ((assignment.neo_channel % 2) ? kAlternateNeoChannelCcOffset : 0));
 }
 
 constexpr bool IsValidAssignment(const PatchSettings &patch,
                                  const ParameterAssignment &assignment) {
     return patch.device_count > 0 &&
            patch.device_count <= kMaxDevices &&
+           patch.first_midi_channel > 0 &&
+           patch.first_midi_channel + patch.device_count * kChannelsPerDevice <= 17 &&
            assignment.device_index < patch.device_count &&
-           assignment.local_channel < kChannelsPerDevice &&
+           assignment.neo_channel < 6 &&
            assignment.base_cc <= kMidiCcMax &&
            ResolveMidiChannel(patch, assignment) < 16 &&
-           (assignment.base_cc + kRightSideCcOffset) <= kMidiCcMax;
+           ResolveAssignmentCc(assignment) <= kMidiCcMax;
 }
 
 } // namespace kastle2::neo_trinity
