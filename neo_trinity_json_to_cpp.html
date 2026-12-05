@@ -1,137 +1,15 @@
 <!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Neo Trinity Configuration Generator</title>
-<style>
-:root{color-scheme:dark;--bg:#11151b;--panel:#1a212b;--line:#354252;--text:#e8edf3;--muted:#a4b0bf;--accent:#79b8ff}*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:14px/1.5 system-ui,sans-serif}header{padding:22px max(18px,calc((100vw - 1100px)/2));background:#151b23;border-bottom:1px solid var(--line)}h1{font-size:22px;margin:0 0 5px}p{color:var(--muted);margin:5px 0}main{max-width:1100px;margin:auto;padding:16px;display:grid;gap:14px}.panel{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:14px}textarea,pre{width:100%;background:#0d1218;border:1px solid var(--line);border-radius:8px;padding:12px;color:var(--text);font:12px/1.5 ui-monospace,monospace;white-space:pre;overflow:auto}textarea{min-height:210px}pre{min-height:260px;max-height:65vh}button{font:inherit;color:var(--text);background:#29384a;border:1px solid #455a70;border-radius:7px;padding:8px 11px;cursor:pointer}button.primary{background:#245d91}.actions{display:flex;gap:8px;flex-wrap:wrap}.status{min-height:20px;color:#8bd6ae}.error{color:#ffd28a}.tiny{font-size:12px;color:var(--muted)}
-</style></head><body>
-<header><h1>Neo Trinity Configuration Generator</h1><p>Convert schema v4 editor JSON into either a C++ fallback header or a K2NT binary configuration block for reserved flash.</p></header>
-<main>
-<section class="panel"><h2>1. Load editor JSON</h2><p>Paste JSON or load the exported <code>neo-trinity-control-pages.json</code> file. The converter validates the schema before generating C++.</p><textarea id="source" spellcheck="false" placeholder="Paste schema v4 JSON here…"></textarea><div class="actions"><button id="fileButton">Load JSON file</button><button id="sample">Load default example</button><button id="generate" class="primary">Validate and generate C++</button><input id="file" type="file" accept=".json,application/json" hidden></div><div id="status" class="status"></div></section>
-<section class="panel"><div class="actions" style="justify-content:space-between"><div><h2>2. Generated header</h2><p class="tiny">Save as <code>NeoTrinityGeneratedConfig.hpp</code> in <code>code/src/apps/NeoTrinityController/</code>.</p></div><div class="actions"><button id="copy">Copy C++</button><button id="download" class="primary">Download header</button></div></div><pre id="output">Generated C++ will appear here.</pre></section>
-<section class="panel"><h2>3. Flash configuration block</h2><p>The K2NT v1 binary is written at <code>0x10080000</code> (physical flash offset <code>0x80000</code>). It has a 16-byte header and CRC32-protected payload. The binary is intended to be merged into a Kastle 2 firmware UF2; it is not a standalone firmware image.</p><div class="actions"><button id="binary" class="primary">Generate and download K2NT binary</button></div><div id="binaryStatus" class="status"></div><pre id="binaryInfo">No binary generated.</pre><hr><h3>Build a complete flashable UF2</h3><p>Choose the matching Neo Trinity Controller firmware UF2 built from this branch. The browser will insert the K2NT block at <code>0x10080000</code>, fill address gaps, renumber UF2 blocks, validate the result, and download one merged UF2.</p><input id="baseUf2" type="file" accept=".uf2,application/octet-stream"><div class="actions"><button id="fullUf2" class="primary">Build complete firmware UF2</button></div><div id="uf2Status" class="status"></div><pre id="uf2Info">No firmware UF2 selected.</pre></section>
-<section class="panel"><h2>4. Firmware integration</h2><p>The firmware loads the K2NT block at startup. If the block is missing, corrupt, or from an unsupported format version, it uses the compiled <code>NeoTrinityGeneratedConfig.hpp</code> fallback. The generated C++ header remains useful for the factory/default configuration. The K2NT block stores base CC values; firmware applies the A–F +20 offset at send time.</p></section>
-</main>
-<script>
-(()=>{'use strict';
-const $=s=>document.querySelector(s);
-const kinds={mode_select:'MODE_SELECT',mute:'MUTE',mode_parameter:'MODE_PARAMETER',bipolar:'BIPOLAR',rate:'RATE',attenuversion:'ATTENUVERSION',lfo_shape:'LFO_SHAPE',env_shape:'ENV_SHAPE',cv_quantizer_scale:'CV_QUANTIZER_SCALE'};
-const fail=(p,m)=>{throw Error(p+': '+m)};
-function validate(o){
- if(!o||typeof o!=='object'||Array.isArray(o))fail('JSON','expected an object');
- if(o.schemaVersion!==4)fail('schemaVersion','expected version 4');
- const n=o.patch?.neoTrinityDevices,first=o.patch?.firstMidiChannel;
- if(!Number.isInteger(n)||n<1||n>5)fail('patch.neoTrinityDevices','must be an integer from 1 to 5');
- if(!Number.isInteger(first)||first<1||first+3*n-1>16)fail('patch.firstMidiChannel','channel groups must fit within MIDI channels 1–16');
- if(o.patch?.channelsPerDevice!==3)fail('patch.channelsPerDevice','must equal 3');
- if(!Array.isArray(o.pages)||o.pages.length<1||o.pages.length>16)fail('pages','must contain 1–16 pages');
- const ids=new Set();
- o.pages.forEach((p,i)=>{const q=`pages[${i}]`;if(!p||typeof p!=='object')fail(q,'must be an object');if(typeof p.id!=='string'||!p.id.trim()||ids.has(p.id))fail(q+'.id','must be non-empty and unique');ids.add(p.id);if(typeof p.name!=='string'||!p.name.trim()||p.name.length>80)fail(q+'.name','must be 1–80 characters');for(const k of ['alias','comment'])if(typeof p[k]!=='string')fail(q+'.'+k,'must be a string');if(typeof p.ledColor!=='string'||!/^#[0-9a-f]{6}$/i.test(p.ledColor))fail(q+'.ledColor','must be #RRGGBB');if(!p.knobs||typeof p.knobs!=='object')fail(q+'.knobs','is required');for(let k=1;k<=6;k++){const m=p.knobs[k],mp=q+'.knobs.'+k;if(!m||typeof m!=='object')fail(mp,'is required');if(typeof m.alias!=='string'||typeof m.comment!=='string')fail(mp,'alias and comment must be strings');if(!Array.isArray(m.parameters)||m.parameters.length>8)fail(mp+'.parameters','must contain at most 8 assignments');m.parameters.forEach((a,j)=>{const ap=mp+'.parameters['+j+']';if(!a||typeof a!=='object')fail(ap,'must be an object');if(typeof a.parameter!=='string'||!a.parameter.trim())fail(ap+'.parameter','required');if(typeof a.parameterLabel!=='string'||!a.parameterLabel.trim())fail(ap+'.parameterLabel','required');if(!Number.isInteger(a.deviceIndex)||a.deviceIndex<0||a.deviceIndex>=n)fail(ap+'.deviceIndex','outside configured devices');if(!/^[A-F]$/.test(a.neoChannel))fail(ap+'.neoChannel','must be A–F');if(!Number.isInteger(a.baseCc)||a.baseCc<0||a.baseCc>127)fail(ap+'.baseCc','must be 0–127');if(a.baseCc+('BDF'.includes(a.neoChannel)?20:0)>127)fail(ap+'.baseCc','B/D/F add 20, so maximum is 107');if(typeof a.alias!=='string'||typeof a.comment!=='string')fail(ap,'alias and comment must be strings')})}});
- return o;
-}
-function cppstr(s){return '"'+String(s??'').replace(/\\/g,'\\\\').replace(/"/g,'\\"').replace(/\r/g,'\\r').replace(/\n/g,'\\n').replace(/\t/g,'\\t')+'"'}
-function ident(s){return kinds[s]||'CUSTOM'}
-function generate(o){const lines=['#pragma once','','// Generated from Neo Trinity Control Page Editor schema v4. Do not edit by hand.','#include "NeoTrinityConfig.hpp"','','namespace kastle2::neo_trinity {','inline ControlConfiguration MakeGeneratedConfiguration() {','    ControlConfiguration c{};',`    c.patch.device_count = ${o.patch.neoTrinityDevices};`,`    c.patch.first_midi_channel = ${o.patch.firstMidiChannel};`,'    c.hardware.modulation_activity_threshold = 28;','    c.hardware.modulation_idle_timeout_ms = 2000;',`    c.page_count = ${o.pages.length};`];
- o.pages.forEach((p,pi)=>{const [r,g,b]=[1,3,5].map(i=>parseInt(p.ledColor.slice(i,i+2),16));lines.push(`    { // Page ${pi+1}: ${p.name.replace(/[\r\n]/g,' ')}`);lines.push(`        auto &page = c.pages[${pi}];`,`        page.id = ${cppstr(p.id)};`,`        page.name = ${cppstr(p.name)};`,`        page.alias = ${cppstr(p.alias)};`,`        page.comment = ${cppstr(p.comment)};`,`        page.led2_color = {${r}, ${g}, ${b}};`);
-  for(let k=1;k<=6;k++){const m=p.knobs[k];lines.push(`        { // Knob ${k}`,`            auto &macro = page.knobs[${k-1}];`,`            macro.alias = ${cppstr(m.alias)};`,`            macro.comment = ${cppstr(m.comment)};`,`            macro.assignment_count = ${m.parameters.length};`);m.parameters.forEach((a,j)=>{const ch='ABCDEF'.indexOf(a.neoChannel);lines.push(`            macro.assignments[${j}] = {ParameterKind::${ident(a.parameter)}, ${a.deviceIndex}, ${ch}, ${a.baseCc}, ${cppstr(a.parameterLabel)}, ${cppstr(a.alias)}, ${cppstr(a.comment)}};`)});lines.push('        }')}
-  lines.push('    }')});
- lines.push('    return c;','}','} // namespace kastle2::neo_trinity','');return lines.join('\n')}
-
-const parameterKinds={custom:0,mode_select:1,mute:2,mode_parameter:3,bipolar:4,rate:5,attenuversion:6,lfo_shape:7,env_shape:8,cv_quantizer_scale:9};
-function makeK2nt(o){
- const payload=[];
- const u8=v=>payload.push(v&255);
- const str=s=>{const bytes=new TextEncoder().encode(String(s??''));if(bytes.length>127)fail('K2NT string','UTF-8 strings may contain at most 127 bytes');if(bytes.includes(0))fail('K2NT string','embedded NUL bytes are not supported');u8(bytes.length);payload.push(...bytes,0)};
- u8(o.patch.neoTrinityDevices);u8(o.patch.firstMidiChannel);u8(o.pages.length);u8(0);
- o.pages.forEach((p,pi)=>{
-  str(p.id);str(p.name);str(p.alias);str(p.comment);
-  const rgb=[1,3,5].map(i=>parseInt(p.ledColor.slice(i,i+2),16));rgb.forEach(u8);
-  for(let k=1;k<=6;k++){
-   const m=p.knobs[k];str(m.alias);str(m.comment);u8(m.parameters.length);
-   m.parameters.forEach((a,ai)=>{
-    const kind=parameterKinds[a.parameter]??0;
-    if(!Number.isInteger(kind))fail(`pages[${pi}].knobs.${k}.parameters[${ai}].parameter`,'unsupported parameter kind');
-    u8(kind);u8(a.deviceIndex);u8('ABCDEF'.indexOf(a.neoChannel));u8(a.baseCc);
-    str(a.parameterLabel);str(a.alias);str(a.comment);
-   });
-  }
- });
- const crc32=bytes=>{let crc=0xffffffff;for(const b of bytes){crc^=b;for(let i=0;i<8;i++)crc=(crc>>>1)^((-(crc&1))&0xedb88320)}return(~crc)>>>0};
- const out=new Uint8Array(16+payload.length),view=new DataView(out.buffer);
- out.set([75,50,78,84],0);view.setUint16(4,1,true);view.setUint16(6,16,true);view.setUint32(8,payload.length,true);
- const body=new Uint8Array(payload);view.setUint32(12,crc32(body),true);out.set(body,16);
- if(out.length>65536)fail('K2NT size','configuration exceeds the reserved 64 KiB flash block');
- return out;
-}
-
-const UF2={family:0xE48BFF56,start0:0x0A324655,start1:0x9E5D5157,end:0x0AB16F30,block:512,payload:256};
-function parseBaseUf2(bytes){
- if(bytes.length===0||bytes.length%UF2.block)fail('Firmware UF2','file size must be a non-zero multiple of 512 bytes');
- const blocks=new Map();let family=null,min=Infinity,max=0;
- for(let off=0;off<bytes.length;off+=UF2.block){
-  const b=bytes.slice(off,off+UF2.block),v=new DataView(b.buffer,b.byteOffset,b.byteLength);
-  if(v.getUint32(0,true)!==UF2.start0||v.getUint32(4,true)!==UF2.start1||v.getUint32(508,true)!==UF2.end)fail('Firmware UF2',`invalid UF2 block at index ${off/512}`);
-  if(v.getUint32(16,true)!==UF2.payload)fail('Firmware UF2',`block ${off/512} does not contain a 256-byte payload`);
-  const flags=v.getUint32(8,true),fam=v.getUint32(28,true),address=v.getUint32(12,true);
-  if(!(flags&0x2000)||fam!==UF2.family)fail('Firmware UF2',`block ${off/512} is not an RP2040 family-ID block`);
-  if(address%256!==0||address<0x10000000||address+256>0x10080000)fail('Firmware UF2',`firmware block address 0x${address.toString(16)} is outside the 512 KiB program region or unaligned`);
-  if(blocks.has(address))fail('Firmware UF2',`duplicate block address 0x${address.toString(16)}`);
-  blocks.set(address,b.slice(32,288));min=Math.min(min,address);max=Math.max(max,address+256);family=fam;
- }
- return {blocks,min,max,family};
-}
-function makeUf2Block(address,payload,index,total,family){
- const b=new Uint8Array(512),v=new DataView(b.buffer);
- v.setUint32(0,UF2.start0,true);v.setUint32(4,UF2.start1,true);v.setUint32(8,0x2000,true);
- v.setUint32(12,address,true);v.setUint32(16,256,true);v.setUint32(20,index,true);
- v.setUint32(24,total,true);v.setUint32(28,family,true);b.set(payload,32);v.setUint32(508,UF2.end,true);return b;
-}
-async function buildCompleteUf2(configBytes,firmwareBytes){
- const base=parseBaseUf2(firmwareBytes);
- const paddedLength=Math.ceil(configBytes.length/4096)*4096;
- if(paddedLength===0||paddedLength>65536)fail('K2NT configuration','padded configuration must fit in the reserved 64 KiB block');
- const configPadded=new Uint8Array(paddedLength);configPadded.set(configBytes);
- const all=new Map(base.blocks);
- for(let off=0;off<paddedLength;off+=256){
-  const address=0x10080000+off;
-  if(all.has(address))fail('UF2 merge',`configuration overlaps firmware at 0x${address.toString(16)}`);
-  all.set(address,configPadded.slice(off,off+256));
- }
- const addresses=[...all.keys()].sort((a,b)=>a-b);
- const final=[];let current=addresses[0];
- for(const address of addresses){
-  while(current<address){final.push({address:current,payload:new Uint8Array(256)});current+=256}
-  final.push({address,payload:all.get(address)});current=address+256;
- }
- const blocks=final.map((x,i)=>makeUf2Block(x.address,x.payload,i,final.length,UF2.family));
- const blob=new Blob(blocks,{type:'application/octet-stream'});
- if(blob.size%512!==0)fail('UF2 validation','merged file size is not block aligned');
- const check=await blob.arrayBuffer(),view=new DataView(check);
- for(let i=0;i<final.length;i++){
-  const off=i*512;
-  if(view.getUint32(off,true)!==UF2.start0||view.getUint32(off+4,true)!==UF2.start1||
-     view.getUint32(off+20,true)!==i||view.getUint32(off+24,true)!==final.length||
-     view.getUint32(off+508,true)!==UF2.end)fail('UF2 validation',`merged block ${i} failed validation`);
- }
- return {blob,blocks:final.length,configBytes:configBytes.length,paddedBytes:paddedLength,firmwareBlocks:base.blocks.size};
-}
-$('#fullUf2').onclick=async()=>{
- const status=$('#uf2Status'),info=$('#uf2Info'),file=$('#baseUf2').files[0];
- try{
-  if(!file)fail('Firmware UF2','select the matching controller firmware UF2 first');
-  const o=validate(JSON.parse($('#source').value)),config=makeK2nt(o),firmware=new Uint8Array(await file.arrayBuffer());
-  status.textContent='Building and validating merged UF2…';status.className='status';
-  const result=await buildCompleteUf2(config,firmware);
-  const url=URL.createObjectURL(result.blob),a=document.createElement('a');a.href=url;a.download='kastle2-neo-trinity-controller-configured.uf2';a.click();URL.revokeObjectURL(url);
-  status.textContent='Complete UF2 generated and validated.';
-  info.textContent=`Firmware input: ${file.name}\\nFirmware blocks: ${result.firmwareBlocks}\\nK2NT config: ${result.configBytes.toLocaleString()} bytes\\nSector-padded config: ${result.paddedBytes.toLocaleString()} bytes\\nMerged UF2 blocks: ${result.blocks}\\nConfig address: 0x10080000\\nUF2 family ID: 0xE48BFF56`;
- }catch(e){status.textContent='UF2 generation failed: '+e.message;status.className='status error'}
-};
-$('#binary').onclick=()=>{try{const o=validate(JSON.parse($('#source').value));const bytes=makeK2nt(o);const blob=new Blob([bytes],{type:'application/octet-stream'}),url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download='neo-trinity.k2nt';a.click();URL.revokeObjectURL(url);$('#binaryStatus').textContent='K2NT v1 generated and downloaded.';$('#binaryInfo').textContent=`File size: ${bytes.length.toLocaleString()} bytes\\nFlash address: 0x10080000\\nPhysical flash offset: 0x80000\\nReserved capacity: 65,536 bytes\\nCRC32: 0x${new DataView(bytes.buffer).getUint32(12,true).toString(16).padStart(8,'0').toUpperCase()}`;}catch(e){$('#binaryStatus').textContent='Binary generation failed: '+e.message;$('#binaryStatus').className='status error'}};
-
-function setStatus(s,bad=false){$('#status').textContent=s;$('#status').className='status'+(bad?' error':'')}
-function run(){try{const o=validate(JSON.parse($('#source').value));const code=generate(o);$('#output').textContent=code;setStatus(`Valid schema v4. Generated ${o.pages.length} page(s), ${o.pages.reduce((n,p)=>n+Object.values(p.knobs).reduce((z,m)=>z+m.parameters.length,0),0)} parameter assignment(s).`);return code}catch(e){setStatus('Generation failed: '+e.message,true);throw e}}
-$('#generate').onclick=()=>{try{run()}catch{}};$('#fileButton').onclick=()=>$('#file').click();$('#file').onchange=async e=>{const f=e.target.files[0];if(!f)return;$('#source').value=await f.text();setStatus('Loaded '+f.name+'. Select Validate and generate C++.');e.target.value=''};
-$('#copy').onclick=async()=>{try{await navigator.clipboard.writeText($('#output').textContent);setStatus('C++ copied.')}catch{setStatus('Clipboard unavailable; select and copy the generated code.',true)}};
-$('#download').onclick=()=>{try{const code=run(),blob=new Blob([code],{type:'text/plain'}),url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download='NeoTrinityGeneratedConfig.hpp';a.click();URL.revokeObjectURL(url)}catch{}};
-$('#sample').onclick=()=>{const defs=[['mode_select','Mode selection',3],['mute','Mute',4],['mode_parameter','Mode-specific parameter',12],['bipolar','Bipolar',5],['rate','Rate',2],['attenuversion','Attenuversion',7]];const knobs={};defs.forEach((x,i)=>knobs[i+1]={alias:x[1],comment:'',parameters:[{parameter:x[0],parameterLabel:x[1],deviceIndex:0,neoChannel:'A',baseCc:x[2],alias:'',comment:''}]});$('#source').value=JSON.stringify({schemaVersion:4,patch:{neoTrinityDevices:1,firstMidiChannel:1,channelsPerDevice:3},pages:[{id:'default',name:'Default',alias:'Default',comment:'',ledColor:'#3070c4',knobs}]},null,2);setStatus('Default schema v4 example loaded.')};
-})();
-</script></body></html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="refresh" content="0;url=neo_trinity_control_page_editor.html">
+<title>Neo Trinity Editor</title>
+<style>body{margin:3rem auto;max-width:42rem;padding:0 1rem;background:#11151b;color:#e8edf3;font:16px/1.5 system-ui,sans-serif}a{color:#79b8ff}</style>
+</head>
+<body>
+<h1>The configuration tools have been consolidated.</h1>
+<p>The JSON converter and firmware exporter are now part of the single Neo Trinity Editor. Redirecting…</p>
+<p><a href="neo_trinity_control_page_editor.html">Open the Neo Trinity Editor</a></p>
+</body>
+</html>
