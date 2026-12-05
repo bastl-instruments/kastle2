@@ -239,8 +239,15 @@ void NeoTrinityController::HandleShiftGesture() {
     }
 
     if (Kastle2::hw.JustReleased(Hardware::Button::MODE)) {
-        if (!mode_gesture_used_ && !shift)
+        if (!mode_gesture_used_ && !shift) {
             voice_mode_ = !voice_mode_;
+            // VOICE changes the destination CC pair for MODE_PARAMETER, so
+            // invalidate values as well as the effective routing state.
+            for (auto &knob : assignment_last_sent_)
+                for (auto &assignment : knob)
+                    for (auto &channel : assignment)
+                        for (auto &side : channel) side = 255;
+        }
         mode_gesture_used_ = false;
     }
 }
