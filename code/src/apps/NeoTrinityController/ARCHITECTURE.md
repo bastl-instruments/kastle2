@@ -9,7 +9,7 @@ The configuration is divided into four independent layers:
 1. **Patch settings** — device count and first MIDI channel. Each Neo Trinity occupies three consecutive MIDI channels.
 2. **Control pages** — each page has identity, name, descriptive metadata, LED 2 RGB color, and six knob macros.
 3. **Knob macros** — each macro has an alias/comment and an ordered list of parameter assignments. Each assignment carries parameter identity/label, destination device, local channel, base CC, alias, and comment.
-4. **Hardware settings** — persistent L/R side per physical knob, VOICE startup state, and patchbay modulation routes/settings.
+4. **Hardware settings** — persistent L/R side per physical knob, VOICE startup state, and modulation activity threshold/idle timeout. Physical patchbay-to-knob mapping is fixed in firmware and is not configurable.
 
 A page is a control surface layout, not a device bank. The destination device is selected independently for every parameter assignment. The old fixed bank index and global three-bit channel mask are therefore not part of the new routing model.
 
@@ -19,7 +19,7 @@ For each physical knob 1–6:
 
 1. Read the ADC value and normalize it to MIDI 0–127.
 2. Resolve the active page's macro for that knob.
-3. Apply the configured modulation route, if one is active for that knob.
+3. Apply the corresponding physical patchbay input to the knob's effective value when that input is active.
 4. Iterate the macro's parameter assignments.
 5. Resolve the target MIDI channel from device index and local channel.
 6. Select the side-specific CC and send the same normalized value to every assignment.
@@ -65,11 +65,20 @@ LED 2 now displays the active page's configured RGB color.
 
 ## Patchbay modulation
 
-Modulation is routed by configuration rather than hard-coded to a fixed parameter name. A route identifies a source (Pitch, Timbre, or Mode), a target physical knob, and a depth. The target knob's macro remains unchanged; modulation modifies the normalized value before it is fanned out to all assignments in that macro. The current runtime still applies the established Pitch → knob 5 (RATE), Timbre → knob 6 (ATTENUVERSION), and Mode → knob 3 (mode parameter) routes directly. The configuration model contains route definitions, but dispatching from those definitions is a subsequent integration step; the 28-ADC-unit activity threshold and 2000 ms idle timeout are retained.
+Each physical macro knob has a corresponding patchbay modulation input. The association is fixed by physical order in firmware and is not part of the browser configuration:
 
-The current activity-detection behavior (ADC change threshold and idle timeout) can remain as the default source activation policy. The browser schema should expose these settings before claiming full configuration coverage.
+| Macro knob | Patchbay input |
+|---|---|
+| 1 | PITCH_1 |
+| 2 | PITCH_2 |
+| 3 | PARAM_1 |
+| 4 | PARAM_2 |
+| 5 | MODE |
+| 6 | RESET |
 
-RESET/global-mask CV is not carried forward in the new page-routing model: each macro assignment now has an explicit destination device and MIDI channel, so the old global channel-mask offset has no unambiguous target. If mask-offset behavior is still wanted, it should be redesigned as an explicit route-selection/modulation feature rather than silently retained.
+The six inputs are read independently. When an input is active, its attenuverter behavior modifies the effective value of the macro at the same index. Modulation is applied before macro dispatch, so every parameter assignment in that macro receives the same modulated value. Modulation never changes the macro's assignment list or destination routing. There is no configurable source-to-knob route table.
+
+The existing activity policy is retained: an input becomes active after a change of at least 28 ADC units and becomes inactive after 2000 ms without another qualifying change. The centered attenuverter calculation is retained. The browser editor does not need to expose the physical mapping or idle timeout.
 
 ## Memory and validation constraints
 
@@ -90,7 +99,7 @@ The runtime has now removed the fixed bank index, global channel mask, per-knob 
 3. Replace bank/arrangement gestures with page cycling and per-knob SHIFT+turn side selection. (Implemented.)
 4. Replace global side mode with the VOICE override. (Implemented.)
 5. Drive LED 2 from the active page color. (Implemented.)
-6. Drive patchbay modulation from the configured route definitions and verify the JSON schema exposes all modulation settings.
+6. Apply the six fixed physical patchbay inputs to their corresponding macro values before dispatch. (Implemented.)
 7. Add a JSON-to-C++ export step and compile-time validation.
 
-The retired bank/channel-mask/overlay/RESET implementation is not retained as a fallback. The remaining fixed patchbay routes are intentional compatibility behavior until configured modulation dispatch is implemented.
+The retired bank/channel-mask/overlay/RESET implementation is not retained as a fallback. Patchbay modulation is positional and fixed in firmware; there is no source-to-target route configuration.
