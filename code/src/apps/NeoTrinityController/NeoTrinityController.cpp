@@ -55,7 +55,8 @@ void NeoTrinityController::Init() {
     shift_gesture_used_ = false;
     bank_gesture_used_ = false;
     mode_gesture_used_ = false;
-    shift_pot_baseline_ = ReadPot(2);
+    for (size_t i = 0; i < neo_trinity::kKnobCount; ++i)
+        shift_pot_baselines_[i] = ReadPot(i);
     mod_initialized_.fill(false);
     mod_active_.fill(false);
     mod_last_change_ms_.fill(0);
@@ -571,12 +572,10 @@ void NeoTrinityController::UpdateLeds() {
         }
     } else if(now<led_feedback_until_) {
         Kastle2::hw.SetLed(Hardware::Led::LED_1,255,255,255);
+    } else if (voice_mode_) {
+        Kastle2::hw.SetLed(Hardware::Led::LED_1,255,255,255);
     } else {
-        switch(side_mode_) {
-        case SideMode::LEFT: Kastle2::hw.SetLed(Hardware::Led::LED_1,255,0,0); break;
-        case SideMode::RIGHT: Kastle2::hw.SetLed(Hardware::Led::LED_1,0,255,0); break;
-        case SideMode::VOICE: Kastle2::hw.SetLed(Hardware::Led::LED_1,255,255,255); break;
-        }
+        Kastle2::hw.SetLed(Hardware::Led::LED_1,255,0,0);
     }
     if (active_page_ < config_.page_count) {
         const auto &color = config_.pages[active_page_].led2_color;
