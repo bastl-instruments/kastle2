@@ -81,7 +81,7 @@ private:
     float lfo_rate_hz_ = 1.0f;
     uint8_t last_mode_value_ = 255;
     uint8_t last_sent_[kPots][15][2] = {};
-    uint16_t shift_pot_baseline_ = 0;
+    std::array<uint16_t, neo_trinity::kKnobCount> shift_pot_baselines_{};
     bool shift_gesture_used_ = false;
     bool bank_gesture_used_ = false;
     bool mode_gesture_used_ = false;
@@ -102,6 +102,7 @@ private:
     void SetChannelMask(uint8_t mask);
     void SetBank(uint8_t bank);
     void CycleBank();
+    void CyclePage(bool forward);
     void SetNeoMode(NeoMode mode);
     void SendModeCc(uint8_t channel,uint8_t side,NeoMode mode);
     void SendVoicePair(uint8_t channel);
