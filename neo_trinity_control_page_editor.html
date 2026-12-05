@@ -15,7 +15,7 @@
 <div class="s4"><label>Page name</label><input id="pname"></div><div class="s4"><label>Page alias</label><input id="palias" placeholder="Short description"></div><div class="s2"><label>LED 2 color</label><input id="color" type="color"></div><div class="s2"><label>&nbsp;</label><button id="delete" class="danger" style="width:100%">Delete page</button></div>
 <div class="s12"><label>Page comment</label><textarea id="pcomment"></textarea></div></div></section>
 <section class="panel"><h2>3. Knob macros</h2><p>Every parameter in a macro receives the same normalized knob value. Each assignment selects a device and Neo Trinity channel (A–F); the editor derives its MIDI channel and CC offset.</p><div id="knobs" class="knobs"></div></section>
-<section class="panel"><h2>4. Commit patch and export</h2><p>Commit captures the current validated editor state locally. Any later edit invalidates that commit until you commit again. The committed patch is the exact configuration embedded in the firmware.</p><div class="actions"><button id="commit" class="primary">Commit configuration</button><button id="export" disabled>Export committed JSON</button><button id="copy" disabled>Copy committed JSON</button><button id="import">Import patch JSON</button><button id="reset">Reset editor</button><input id="file" type="file" accept=".json,application/json" hidden></div><div id="status" class="status"></div><div id="commitStatus" class="tiny warning">No committed configuration. Commit the patch to enable firmware export.</div><hr><h3>Firmware export</h3><p>Choose the matching <code>neo-trinity-controller-uf2</code> build artifact from this repository's GitHub Actions workflow. The browser embeds the committed configuration at flash address <code>0x10080000</code>, pads it to 4 KiB sectors, merges UF2 blocks, and validates the result.</p><div class="grid" style="margin-top:10px"><div class="s12"><label>Base controller firmware (.uf2)</label><input id="baseUf2" type="file" accept=".uf2,application/octet-stream"></div></div><div class="actions"><button id="buildUf2" class="primary" disabled>Generate configured firmware UF2</button></div><div id="uf2Status" class="status"></div><pre id="uf2Info" class="preview">No firmware generated.</pre><details><summary>Committed JSON preview</summary><pre id="json" class="preview"></pre></details></section>
+<section class="panel"><h2>4. Commit patch and export</h2><p>Commit captures the current validated editor state locally. Any later edit invalidates that commit until you commit again. The committed patch is the exact configuration embedded in the firmware.</p><div class="actions"><button id="commit" class="primary">Commit configuration</button><button id="export" disabled>Export committed JSON</button><button id="copy" disabled>Copy committed JSON</button><button id="import">Import patch JSON</button><button id="reset">Reset editor</button><input id="file" type="file" accept=".json,application/json" hidden></div><div id="status" class="status"></div><div id="commitStatus" class="tiny warning">No committed configuration. Commit the patch to enable firmware export.</div><hr><h3>Firmware export</h3><p>Download the matching <code>neo-trinity-controller-uf2</code> artifact from the <a href="https://github.com/ciwat/kastle2/actions/workflows/neo-trinity-controller.yml?query=branch%3Afeature%2Fneo-trinity-controller-v2" target="_blank" rel="noopener">firmware build workflow</a>. You can select either the downloaded artifact ZIP or the extracted UF2; the browser extracts and validates the UF2 automatically. The browser embeds the committed configuration at flash address <code>0x10080000</code>, pads it to 4 KiB sectors, merges UF2 blocks, and validates the result.</p><div class="grid" style="margin-top:10px"><div class="s12"><label>Base controller firmware (.uf2)</label><input id="baseUf2" type="file" accept=".uf2,.zip,application/zip,application/octet-stream"></div></div><div class="actions"><button id="buildUf2" class="primary" disabled>Generate configured firmware UF2</button></div><div id="uf2Status" class="status"></div><pre id="uf2Info" class="preview">No firmware generated.</pre><details><summary>Committed JSON preview</summary><pre id="json" class="preview"></pre></details></section>
 </main>
 <datalist id="catalog"></datalist>
 <script>
@@ -167,6 +167,32 @@ function parseBaseUf2(bytes){
  if(!blocks.size)fail('Firmware UF2','no data blocks found');return blocks;
 }
 function makeUf2Block(address,payload,index,total){const b=new Uint8Array(512),v=new DataView(b.buffer);v.setUint32(0,UF2.start0,true);v.setUint32(4,UF2.start1,true);v.setUint32(8,0x2000,true);v.setUint32(12,address,true);v.setUint32(16,256,true);v.setUint32(20,index,true);v.setUint32(24,total,true);v.setUint32(28,UF2.family,true);b.set(payload,32);v.setUint32(508,UF2.end,true);return b}
+
+function crc32Bytes(bytes){let crc=0xffffffff;for(const b of bytes){crc^=b;for(let i=0;i<8;i++)crc=(crc>>>1)^((-(crc&1))&0xedb88320)}return(~crc)>>>0}
+async function readFirmwareUf2(file){
+ const bytes=new Uint8Array(await file.arrayBuffer());
+ if(bytes.length>=4&&bytes[0]===0x55&&bytes[1]===0x46&&bytes[2]===0x32)return bytes;
+ const view=new DataView(bytes.buffer,bytes.byteOffset,bytes.byteLength);
+ let eocd=-1;for(let p=bytes.length-22;p>=Math.max(0,bytes.length-65557);p--){if(view.getUint32(p,true)===0x06054b50){eocd=p;break}}
+ if(eocd<0)fail('Firmware file','select a UF2 file or a ZIP containing the GitHub Actions UF2 artifact');
+ const count=view.getUint16(eocd+10,true),directoryOffset=view.getUint32(eocd+16,true);let pos=directoryOffset;
+ for(let i=0;i<count;i++){
+  if(view.getUint32(pos,true)!==0x02014b50)fail('Firmware ZIP','invalid central directory entry');
+  const flags=view.getUint16(pos+8,true),method=view.getUint16(pos+10,true),expectedCrc=view.getUint32(pos+16,true),compressedSize=view.getUint32(pos+20,true),plainSize=view.getUint32(pos+24,true),nameLen=view.getUint16(pos+28,true),extraLen=view.getUint16(pos+30,true),commentLen=view.getUint16(pos+32,true),localOffset=view.getUint32(pos+42,true);
+  const name=new TextDecoder().decode(bytes.slice(pos+46,pos+46+nameLen));pos+=46+nameLen+extraLen+commentLen;
+  if(!name.toLowerCase().endsWith('.uf2'))continue;
+  if(flags&1)fail('Firmware ZIP','encrypted ZIP entries are not supported');
+  if(view.getUint32(localOffset,true)!==0x04034b50)fail('Firmware ZIP','invalid local file header');
+  const localNameLen=view.getUint16(localOffset+26,true),localExtraLen=view.getUint16(localOffset+28,true),dataOffset=localOffset+30+localNameLen+localExtraLen,compressed=bytes.slice(dataOffset,dataOffset+compressedSize);
+  let result;
+  if(method===0)result=compressed;
+  else if(method===8){if(typeof DecompressionStream==='undefined')fail('Firmware ZIP','this browser cannot decompress the artifact ZIP; extract the UF2 and select it directly');const stream=new Blob([compressed]).stream().pipeThrough(new DecompressionStream('deflate-raw'));result=new Uint8Array(await new Response(stream).arrayBuffer())}
+  else fail('Firmware ZIP',`unsupported ZIP compression method ${method}`);
+  if(result.length!==plainSize||crc32Bytes(result)!==expectedCrc)fail('Firmware ZIP','UF2 entry failed size or CRC validation');
+  return result;
+ }
+ fail('Firmware ZIP','no .uf2 file found inside the selected artifact ZIP');
+}
 async function mergeConfiguredUf2(configBytes,firmwareBytes){
  const base=parseBaseUf2(firmwareBytes),paddedLength=Math.ceil(configBytes.length/4096)*4096;
  if(!paddedLength||paddedLength>65536)fail('K2NT config','sector-padded config must fit in reserved 64 KiB');
@@ -180,7 +206,7 @@ async function mergeConfiguredUf2(configBytes,firmwareBytes){
 }
 $('#buildUf2').onclick=async()=>{
  const f=$('#baseUf2').files[0];try{if(!committedConfig)fail('Commit','commit the current patch before generating firmware');if(!f)fail('Firmware UF2','select the matching controller firmware build artifact');$('#uf2Status').textContent='Generating and validating firmware…';$('#uf2Status').className='status';
- const config=makeK2nt(committedConfig),result=await mergeConfiguredUf2(config,new Uint8Array(await f.arrayBuffer())),url=URL.createObjectURL(result.blob),a=document.createElement('a');a.href=url;a.download='kastle2-neo-trinity-controller-configured.uf2';a.click();URL.revokeObjectURL(url);
+ const config=makeK2nt(committedConfig),firmware=await readFirmwareUf2(f),result=await mergeConfiguredUf2(config,firmware),url=URL.createObjectURL(result.blob),a=document.createElement('a');a.href=url;a.download='kastle2-neo-trinity-controller-configured.uf2';a.click();URL.revokeObjectURL(url);
  $('#uf2Status').textContent='Configured firmware UF2 generated and validated.';$('#uf2Info').textContent=`Committed patch: ${committedConfig.pages.length} page(s)\\nFirmware input: ${f.name}\\nFirmware blocks: ${result.firmwareBlocks}\\nConfiguration: ${result.configBytes.toLocaleString()} bytes\\nSector-padded config: ${result.paddedBytes.toLocaleString()} bytes\\nMerged UF2 blocks: ${result.blocks}\\nFlash address: 0x10080000\\nUF2 family ID: 0xE48BFF56`;status('Firmware export complete.');
  }catch(err){$('#uf2Status').textContent='Firmware export failed: '+err.message;$('#uf2Status').className='status warning'}
 };
