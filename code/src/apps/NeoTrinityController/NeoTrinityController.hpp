@@ -57,7 +57,7 @@ private:
     float lfo_rate_hz_ = 1.0f;
     std::array<uint16_t, neo_trinity::kKnobCount> shift_pot_baselines_{};
     bool shift_gesture_used_ = false;
-    bool bank_gesture_used_ = false;
+    bool shift_mode_chord_used_ = false;
     bool mode_gesture_used_ = false;
     uint32_t led_feedback_until_ = 0;
     std::array<uint16_t,kModInputs> mod_last_value_ = {};
