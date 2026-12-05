@@ -1,9 +1,9 @@
 <!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Neo Trinity Control Page Editor</title>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Neo Trinity Editor — Commit & Firmware Export</title>
 <style>
 :root{color-scheme:dark;--bg:#11151b;--panel:#1a212b;--line:#354252;--text:#e8edf3;--muted:#a4b0bf;--accent:#79b8ff}*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:14px/1.45 system-ui,sans-serif}header{padding:22px max(18px,calc((100vw - 1200px)/2));background:#151b23;border-bottom:1px solid var(--line)}h1{font-size:22px;margin:0 0 5px}h2{font-size:17px;margin:0 0 12px}h3{font-size:14px;margin:0}p,.muted,.tiny{color:var(--muted)}p{margin:5px 0}.tiny{font-size:11px}main{max-width:1200px;margin:auto;padding:16px;display:grid;gap:14px}.panel,.knob,.param{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:14px}.grid{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:10px}.s12{grid-column:span 12}.s6{grid-column:span 6}.s4{grid-column:span 4}.s3{grid-column:span 3}label{display:block;color:var(--muted);font-size:12px;margin:0 0 5px}input,select,textarea,button{font:inherit;color:var(--text)}input,select,textarea{width:100%;background:#101720;border:1px solid var(--line);border-radius:7px;padding:8px;min-width:0}textarea{min-height:58px}input[type=color]{height:38px;padding:3px}input[type=checkbox]{width:auto}button{background:#29384a;border:1px solid #455a70;border-radius:7px;padding:8px 11px;cursor:pointer}button:hover{background:#344a61}button.primary{background:#245d91}button.danger{background:#48272b}.actions,.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.row{justify-content:space-between}.tabs{display:flex;gap:7px;flex-wrap:wrap;margin:12px 0}.tab{display:flex;gap:7px;align-items:center}.tab.active{border-color:var(--accent);box-shadow:inset 0 0 0 1px var(--accent)}.swatch{width:13px;height:13px;border-radius:50%;display:inline-block}.knobs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}.knob{background:#202a36}.macro{margin:9px 0}.param{margin-top:9px;background:#17212b;padding:10px}.paramgrid{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:8px}.c12{grid-column:span 12}.c6{grid-column:span 6}.c4{grid-column:span 4}.c3{grid-column:span 3}.preview{background:#0d1218;border:1px solid var(--line);padding:12px;border-radius:8px;max-height:420px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;font:12px/1.5 monospace}.status{color:#8bd6ae;min-height:20px}.warning{color:#ffd28a}hr{border:0;border-top:1px solid var(--line);margin:14px 0}@media(max-width:720px){.s6,.s4,.s3{grid-column:span 12}.knobs{grid-template-columns:1fr}.c6,.c4,.c3{grid-column:span 12}}
 </style></head><body>
-<header><h1>Neo Trinity Control Page Editor</h1><p>Configure color-coded pages and six multi-parameter knob macros with explicit Neo Trinity A–F channel assignments. Export/import JSON.</p></header>
+<header><h1>Neo Trinity Editor</h1><p>Edit or import a patch, commit it locally in this page, then generate one configured Kastle 2 firmware UF2. No device connection or intermediate JSON-to-C++ step is required.</p></header>
 <main>
 <section class="panel"><h2>1. Patch settings</h2><div class="grid">
 <div class="s3"><label>Neo Trinity devices</label><select id="devices"><option>1</option><option>2</option><option>3</option><option>4</option><option selected>5</option></select></div>
@@ -15,7 +15,7 @@
 <div class="s4"><label>Page name</label><input id="pname"></div><div class="s4"><label>Page alias</label><input id="palias" placeholder="Short description"></div><div class="s2"><label>LED 2 color</label><input id="color" type="color"></div><div class="s2"><label>&nbsp;</label><button id="delete" class="danger" style="width:100%">Delete page</button></div>
 <div class="s12"><label>Page comment</label><textarea id="pcomment"></textarea></div></div></section>
 <section class="panel"><h2>3. Knob macros</h2><p>Every parameter in a macro receives the same normalized knob value. Each assignment selects a device and Neo Trinity channel (A–F); the editor derives its MIDI channel and CC offset.</p><div id="knobs" class="knobs"></div></section>
-<section class="panel"><h2>5. JSON</h2><div class="actions"><button id="export" class="primary">Export JSON</button><button id="copy">Copy JSON</button><button id="import">Import JSON</button><button id="reset">Reset editor</button><input id="file" type="file" accept=".json,application/json" hidden></div><div id="status" class="status"></div><pre id="json" class="preview"></pre></section>
+<section class="panel"><h2>4. Commit patch and export</h2><p>Commit captures the current validated editor state locally. Any later edit invalidates that commit until you commit again. The committed patch is the exact configuration embedded in the firmware.</p><div class="actions"><button id="commit" class="primary">Commit configuration</button><button id="export" disabled>Export committed JSON</button><button id="copy" disabled>Copy committed JSON</button><button id="import">Import patch JSON</button><button id="reset">Reset editor</button><input id="file" type="file" accept=".json,application/json" hidden></div><div id="status" class="status"></div><div id="commitStatus" class="tiny warning">No committed configuration. Commit the patch to enable firmware export.</div><hr><h3>Firmware export</h3><p>Choose the matching <code>neo-trinity-controller-uf2</code> build artifact from this repository's GitHub Actions workflow. The browser embeds the committed configuration at flash address <code>0x10080000</code>, pads it to 4 KiB sectors, merges UF2 blocks, and validates the result.</p><div class="grid" style="margin-top:10px"><div class="s12"><label>Base controller firmware (.uf2)</label><input id="baseUf2" type="file" accept=".uf2,application/octet-stream"></div></div><div class="actions"><button id="buildUf2" class="primary" disabled>Generate configured firmware UF2</button></div><div id="uf2Status" class="status"></div><pre id="uf2Info" class="preview">No firmware generated.</pre><details><summary>Committed JSON preview</summary><pre id="json" class="preview"></pre></details></section>
 </main>
 <datalist id="catalog"></datalist>
 <script>
@@ -29,12 +29,12 @@ const defaults=[['mode_select','Mode selection'],['mute','Mute'],['mode_paramete
 const colors=['#3978c5','#8b5cc7','#18a2b8','#d97732','#d65a91','#5d9b65','#c18b36','#65758b'];
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const id=()=>`page-${Math.random().toString(36).slice(2,9)}`;
-let active=0;
+let active=0;\nlet committedConfig=null;\nlet committedJson='';
 const mkParam=(key,d=0)=>{let p=catalog.find(x=>x[0]===key)||['custom_parameter',key,0];return{parameter:p[0],parameterLabel:p[1],deviceIndex:d,neoChannel:'A',baseCc:p[2],alias:'',comment:''}};
 const mkPage=(name='Default',color=colors[0])=>{let knobs={};defaults.forEach(([k,a],i)=>knobs[i+1]={alias:a,comment:'',parameters:[mkParam(k)]});return{id:id(),name,alias:'',comment:'',ledColor:color,knobs}};
 const fresh=()=>({schemaVersion:4,patch:{neoTrinityDevices:5,firstMidiChannel:1,channelsPerDevice:3},pages:[mkPage()]});
 let state=fresh();
-function status(s,w=false){$('#status').textContent=s;$('#status').className='status'+(w?' warning':'')}
+function status(s,w=false){$('#status').textContent=s;$('#status').className='status'+(w?' warning':'')}\nfunction markDirty(){if(committedConfig){$('#commitStatus').textContent='Edits since last commit — commit again before exporting.';$('#commitStatus').className='tiny warning'}else{$('#commitStatus').textContent='No committed configuration. Commit the patch to enable firmware export.';$('#commitStatus').className='tiny warning'}$('#export').disabled=true;$('#copy').disabled=true;$('#buildUf2').disabled=true}
 function collect(){
  const page=state.pages[active];
  $$('#knobs [data-knob]').forEach(card=>{
@@ -66,18 +66,18 @@ function paramHtml(x,j){let r=resolveOutput(x);return`<div class="param" data-in
 <div class="c9"><label>Resolved MIDI output</label><div class="tiny resolved">MIDI channel ${r.midi} · CC ${r.cc}</div></div>
 <div class="c9"><label>Parameter alias</label><input class="alias" value="${esc(x.alias)}" placeholder="e.g. Filter cutoff"></div>
 <div class="c12"><label>Parameter comment</label><textarea class="comment" placeholder="Optional assignment notes">${esc(x.comment)}</textarea></div></div><p class="tiny">A/C/E use the base CC; B/D/F use base CC + 20. Every assignment receives the same normalized macro value.</p></div>`}
-function redrawJson(){collect();$$('.param').forEach(el=>{let x=state.pages[active].knobs[el.closest('[data-knob]').dataset.knob].parameters[+el.dataset.index];if(x){let r=resolveOutput(x),v=$('.resolved',el);if(v)v.textContent=`MIDI channel ${r.midi} · CC ${r.cc}`}});$('#json').textContent=JSON.stringify(state,null,2)}
+function redrawJson(){markDirty();collect();$$('.param').forEach(el=>{let x=state.pages[active].knobs[el.closest('[data-knob]').dataset.knob].parameters[+el.dataset.index];if(x){let r=resolveOutput(x),v=$('.resolved',el);if(v)v.textContent=`MIDI channel ${r.midi} · CC ${r.cc}`}});$('#json').textContent=JSON.stringify(state,null,2)}
 $('#tabs').addEventListener('click',e=>{let b=e.target.closest('[data-page]');if(!b)return;collect();active=+b.dataset.page;render()});
 $('#knobs').addEventListener('click',e=>{let card=e.target.closest('[data-knob]');if(!card)return;let k=card.dataset.knob;if(e.target.closest('.add')){collect();state.pages[active].knobs[k].parameters.push(mkParam('rate'));render()}else if(e.target.closest('.remove')){collect();let n=+e.target.closest('.param').dataset.index;state.pages[active].knobs[k].parameters.splice(n,1);render()}});
 $('#knobs').addEventListener('change',e=>{
  if(e.target.matches('.dest')||e.target.matches('.neochan')||e.target.matches('.cc')){redrawJson();return}
  if(!e.target.matches('.pn'))return;let preset=catalog.find(x=>x[1].toLowerCase()===e.target.value.trim().toLowerCase()||x[0]===e.target.value.trim());if(preset){$('.cc',e.target.closest('.param')).value=preset[2];redrawJson()}});
 $('#knobs').addEventListener('input',e=>{if(e.target.matches('.pn')){const preset=catalog.find(x=>x[1].toLowerCase()===e.target.value.trim().toLowerCase()||x[0]===e.target.value.trim());if(preset){const cc=$('.cc',e.target.closest('.param'));if(cc)cc.value=preset[2]}}redrawJson()});
-['pname','palias','pcomment','color'].forEach(id=>$('#'+id).addEventListener('input',()=>{collect();$('#tabs').innerHTML=state.pages.map((p,i)=>`<button class="tab ${i===active?'active':''}" data-page="${i}"><i class="swatch" style="background:${p.ledColor}"></i>${esc(p.name||'Untitled')}</button>`).join('');$('#json').textContent=JSON.stringify(state,null,2)}));
-$('#new').onclick=()=>{collect();state.pages.push(mkPage(`Page ${state.pages.length+1}`,colors[state.pages.length%colors.length]));active=state.pages.length-1;render();status('New page created with default knob assignments.')};
-$('#duplicate').onclick=()=>{collect();let p=JSON.parse(JSON.stringify(state.pages[active]));p.id=id();p.name=(p.name||'Page')+' copy';p.ledColor=colors[state.pages.length%colors.length];state.pages.splice(active+1,0,p);active++;render();status('Page duplicated.')};
-$('#delete').onclick=()=>{if(state.pages.length<2)return;collect();state.pages.splice(active,1);active=Math.max(0,active-1);render();status('Page deleted.')};
-function patchChanged(){let n=+$('#devices').value,maxFirst=17-n*3;$('#first').innerHTML=Array.from({length:maxFirst},(_,i)=>`<option value="${i+1}">${i+1}</option>`).join('');let first=Math.min(+$('#first').value||1,maxFirst);$('#first').value=first;collect();state.patch.neoTrinityDevices=n;state.patch.firstMidiChannel=first;state.pages.forEach(p=>Object.values(p.knobs).forEach(m=>m.parameters.forEach(x=>{x.deviceIndex=Math.max(0,Math.min(n-1,+x.deviceIndex||0))})));render()}
+['pname','palias','pcomment','color'].forEach(id=>$('#'+id).addEventListener('input',()=>{markDirty();collect();$('#tabs').innerHTML=state.pages.map((p,i)=>`<button class="tab ${i===active?'active':''}" data-page="${i}"><i class="swatch" style="background:${p.ledColor}"></i>${esc(p.name||'Untitled')}</button>`).join('');$('#json').textContent=JSON.stringify(state,null,2)}));
+$('#new').onclick=()=>{markDirty();collect();state.pages.push(mkPage(`Page ${state.pages.length+1}`,colors[state.pages.length%colors.length]));active=state.pages.length-1;render();status('New page created with default knob assignments.')};
+$('#duplicate').onclick=()=>{markDirty();collect();let p=JSON.parse(JSON.stringify(state.pages[active]));p.id=id();p.name=(p.name||'Page')+' copy';p.ledColor=colors[state.pages.length%colors.length];state.pages.splice(active+1,0,p);active++;render();status('Page duplicated.')};
+$('#delete').onclick=()=>{if(state.pages.length<2)return;markDirty();collect();state.pages.splice(active,1);active=Math.max(0,active-1);render();status('Page deleted.')};
+function patchChanged(){markDirty();let n=+$('#devices').value,maxFirst=17-n*3;$('#first').innerHTML=Array.from({length:maxFirst},(_,i)=>`<option value="${i+1}">${i+1}</option>`).join('');let first=Math.min(+$('#first').value||1,maxFirst);$('#first').value=first;collect();state.patch.neoTrinityDevices=n;state.patch.firstMidiChannel=first;state.pages.forEach(p=>Object.values(p.knobs).forEach(m=>m.parameters.forEach(x=>{x.deviceIndex=Math.max(0,Math.min(n-1,+x.deviceIndex||0))})));render()}
 $('#devices').onchange=patchChanged;$('#first').onchange=patchChanged;
 
 const fail=(path,message)=>{throw new Error(`${path}: ${message}`)};
@@ -126,10 +126,62 @@ function normalizeImported(o){
   pages:o.pages.map(p=>({id:p.id,name:p.name,alias:p.alias,comment:p.comment,ledColor:p.ledColor,knobs:Object.fromEntries(Array.from({length:6},(_,i)=>{const k=i+1,m=p.knobs[k];return[k,{alias:m.alias,comment:m.comment,parameters:m.parameters.map(x=>({parameter:x.parameter,parameterLabel:x.parameterLabel,deviceIndex:x.deviceIndex,neoChannel:x.neoChannel,baseCc:x.baseCc,alias:x.alias,comment:x.comment}))}]}))}))};
 }
 
-$('#export').onclick=()=>{try{redrawJson();validateConfig(state)}catch(err){status('Cannot export: '+err.message,true);return}let blob=new Blob([JSON.stringify(state,null,2)],{type:'application/json'}),a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='neo-trinity-control-pages.json';a.click();URL.revokeObjectURL(a.href);status('JSON exported.')};
-$('#copy').onclick=async()=>{try{redrawJson();validateConfig(state);await navigator.clipboard.writeText(JSON.stringify(state,null,2));status('JSON copied.')}catch(e){status(e.message&&e.message!=='Clipboard API is not available'?'Cannot copy: '+e.message:'Clipboard unavailable; use Export JSON.',true)}};
+
+function commitConfiguration(){
+ try{redrawJson();validateConfig(state);const snapshot=JSON.parse(JSON.stringify(state));committedConfig=snapshot;committedJson=JSON.stringify(snapshot,null,2);$('#json').textContent=committedJson;$('#commitStatus').textContent='Committed locally · '+snapshot.pages.length+' page(s) · '+snapshot.pages.reduce((n,p)=>n+Object.values(p.knobs).reduce((z,m)=>z+m.parameters.length,0),0)+' assignments. This commit lasts until the page is refreshed.';$('#commitStatus').className='tiny';$('#export').disabled=false;$('#copy').disabled=false;$('#buildUf2').disabled=false;status('Configuration committed. Firmware export is ready.');}
+ catch(err){status('Commit failed: '+err.message,true);committedConfig=null;markDirty()}
+}
+$('#commit').onclick=commitConfiguration;
+$('#export').onclick=()=>{if(!committedConfig)return;const blob=new Blob([committedJson],{type:'application/json'}),url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download='neo-trinity-control-pages.json';a.click();URL.revokeObjectURL(url);status('Committed patch JSON exported.')};
+$('#copy').onclick=async()=>{if(!committedConfig)return;try{await navigator.clipboard.writeText(committedJson);status('Committed patch JSON copied.')}catch(e){status('Clipboard unavailable; use Export committed JSON.',true)}};
 $('#import').onclick=()=>$('#file').click();
-$('#file').onchange=async e=>{let f=e.target.files[0];if(!f)return;try{let o=JSON.parse(await f.text());validateConfig(o);state=normalizeImported(o);active=0;render();status('JSON imported and validated.')}catch(err){status('Import failed: '+err.message,true)}e.target.value=''};
+$('#file').onchange=async e=>{let f=e.target.files[0];if(!f)return;try{let o=JSON.parse(await f.text());validateConfig(o);state=normalizeImported(o);active=0;committedConfig=null;committedJson='';render();markDirty();status('Patch JSON imported and validated. Commit it to enable firmware export.')}catch(err){status('Import failed: '+err.message,true)}e.target.value=''};
+$('#reset').onclick=()=>{if(confirm('Discard current edits and reset?')){state=fresh();active=0;committedConfig=null;committedJson='';render();markDirty();status('Reset to defaults. Commit the patch to export firmware.')}};
+const parameterKinds={custom_parameter:0,custom:0,mode_select:1,mute:2,mode_parameter:3,bipolar:4,rate:5,attenuversion:6,lfo_shape:7,env_shape:8,cv_quantizer_scale:9};
+function makeK2nt(o){
+ const payload=[],u8=v=>payload.push(v&255);
+ const str=s=>{const bytes=new TextEncoder().encode(String(s??''));if(bytes.length>127)fail('K2NT string','UTF-8 strings may contain at most 127 bytes');if(bytes.includes(0))fail('K2NT string','embedded NUL bytes are not supported');u8(bytes.length);payload.push(...bytes,0)};
+ u8(o.patch.neoTrinityDevices);u8(o.patch.firstMidiChannel);u8(o.pages.length);u8(0);
+ o.pages.forEach((p,pi)=>{str(p.id);str(p.name);str(p.alias);str(p.comment);[1,3,5].map(i=>parseInt(p.ledColor.slice(i,i+2),16)).forEach(u8);
+  for(let k=1;k<=6;k++){const m=p.knobs[k];str(m.alias);str(m.comment);u8(m.parameters.length);m.parameters.forEach((a,ai)=>{const kind=parameterKinds[a.parameter]??0;if(!Number.isInteger(kind))fail(`pages[${pi}].knobs.${k}.parameters[${ai}].parameter`,'unsupported parameter kind');u8(kind);u8(a.deviceIndex);u8('ABCDEF'.indexOf(a.neoChannel));u8(a.baseCc);str(a.parameterLabel);str(a.alias);str(a.comment)})}
+ });
+ const crc32=bytes=>{let crc=0xffffffff;for(const b of bytes){crc^=b;for(let i=0;i<8;i++)crc=(crc>>>1)^((-(crc&1))&0xedb88320)}return(~crc)>>>0};
+ const body=new Uint8Array(payload),out=new Uint8Array(16+body.length),v=new DataView(out.buffer);out.set([75,50,78,84]);v.setUint16(4,1,true);v.setUint16(6,16,true);v.setUint32(8,body.length,true);v.setUint32(12,crc32(body),true);out.set(body,16);
+ if(out.length>65536)fail('K2NT size','configuration exceeds reserved 64 KiB flash block');return out;
+}
+const UF2={family:0xE48BFF56,start0:0x0A324655,start1:0x9E5D5157,end:0x0AB16F30,block:512};
+function parseBaseUf2(bytes){
+ if(!bytes.length||bytes.length%512)fail('Firmware UF2','file size must be a non-zero multiple of 512 bytes');
+ const blocks=new Map();
+ for(let off=0;off<bytes.length;off+=512){const b=bytes.slice(off,off+512),v=new DataView(b.buffer,b.byteOffset,b.byteLength),index=off/512;
+  if(v.getUint32(0,true)!==UF2.start0||v.getUint32(4,true)!==UF2.start1||v.getUint32(508,true)!==UF2.end)fail('Firmware UF2',`invalid UF2 block at index ${index}`);
+  if(v.getUint32(16,true)!==256)fail('Firmware UF2',`block ${index} does not contain a 256-byte payload`);
+  if(!(v.getUint32(8,true)&0x2000)||v.getUint32(28,true)!==UF2.family)fail('Firmware UF2',`block ${index} is not an RP2040 family-ID block`);
+  const address=v.getUint32(12,true);if(address%256||address<0x10000000||address+256>0x10080000)fail('Firmware UF2',`block address 0x${address.toString(16)} is outside the 512 KiB program region or unaligned`);
+  if(blocks.has(address))fail('Firmware UF2',`duplicate address 0x${address.toString(16)}`);blocks.set(address,b.slice(32,288));
+ }
+ if(!blocks.size)fail('Firmware UF2','no data blocks found');return blocks;
+}
+function makeUf2Block(address,payload,index,total){const b=new Uint8Array(512),v=new DataView(b.buffer);v.setUint32(0,UF2.start0,true);v.setUint32(4,UF2.start1,true);v.setUint32(8,0x2000,true);v.setUint32(12,address,true);v.setUint32(16,256,true);v.setUint32(20,index,true);v.setUint32(24,total,true);v.setUint32(28,UF2.family,true);b.set(payload,32);v.setUint32(508,UF2.end,true);return b}
+async function mergeConfiguredUf2(configBytes,firmwareBytes){
+ const base=parseBaseUf2(firmwareBytes),paddedLength=Math.ceil(configBytes.length/4096)*4096;
+ if(!paddedLength||paddedLength>65536)fail('K2NT config','sector-padded config must fit in reserved 64 KiB');
+ const all=new Map(base);const padded=new Uint8Array(paddedLength);padded.set(configBytes);
+ for(let off=0;off<paddedLength;off+=256){const address=0x10080000+off;if(all.has(address))fail('UF2 merge',`configuration overlaps firmware at 0x${address.toString(16)}`);all.set(address,padded.slice(off,off+256))}
+ const addresses=[...all.keys()].sort((a,b)=>a-b),out=[];let current=addresses[0];
+ for(const address of addresses){while(current<address){out.push({address:current,data:new Uint8Array(256)});current+=256}out.push({address,data:all.get(address)});current=address+256}
+ const blocks=out.map((x,i)=>makeUf2Block(x.address,x.data,i,out.length)),blob=new Blob(blocks,{type:'application/octet-stream'}),buf=await blob.arrayBuffer(),view=new DataView(buf);
+ for(let i=0;i<out.length;i++){const off=i*512;if(view.getUint32(off,true)!==UF2.start0||view.getUint32(off+4,true)!==UF2.start1||view.getUint32(off+20,true)!==i||view.getUint32(off+24,true)!==out.length||view.getUint32(off+508,true)!==UF2.end)fail('UF2 validation',`merged block ${i} failed validation`)}
+ return{blob,blocks:out.length,firmwareBlocks:base.size,configBytes:configBytes.length,paddedBytes:paddedLength};
+}
+$('#buildUf2').onclick=async()=>{
+ const f=$('#baseUf2').files[0];try{if(!committedConfig)fail('Commit','commit the current patch before generating firmware');if(!f)fail('Firmware UF2','select the matching controller firmware build artifact');$('#uf2Status').textContent='Generating and validating firmware…';$('#uf2Status').className='status';
+ const config=makeK2nt(committedConfig),result=await mergeConfiguredUf2(config,new Uint8Array(await f.arrayBuffer())),url=URL.createObjectURL(result.blob),a=document.createElement('a');a.href=url;a.download='kastle2-neo-trinity-controller-configured.uf2';a.click();URL.revokeObjectURL(url);
+ $('#uf2Status').textContent='Configured firmware UF2 generated and validated.';$('#uf2Info').textContent=`Committed patch: ${committedConfig.pages.length} page(s)\\nFirmware input: ${f.name}\\nFirmware blocks: ${result.firmwareBlocks}\\nConfiguration: ${result.configBytes.toLocaleString()} bytes\\nSector-padded config: ${result.paddedBytes.toLocaleString()} bytes\\nMerged UF2 blocks: ${result.blocks}\\nFlash address: 0x10080000\\nUF2 family ID: 0xE48BFF56`;status('Firmware export complete.');
+ }catch(err){$('#uf2Status').textContent='Firmware export failed: '+err.message;$('#uf2Status').className='status warning'}
+};
+$('#baseUf2').onchange=()=>{if($('#baseUf2').files[0])$('#uf2Status').textContent='Selected '+$('#baseUf2').files[0].name+'. Commit the patch before exporting.'};
+render();status('JSON imported and validated.')}catch(err){status('Import failed: '+err.message,true)}e.target.value=''};
 $('#reset').onclick=()=>{if(confirm('Discard current edits and reset?')){state=fresh();active=0;render();status('Reset to defaults.')}};
 render();
 })();
