@@ -10,22 +10,10 @@
 using namespace kastle2;
 
 namespace {
-constexpr uint8_t kCcModeLeft = 3;
-constexpr uint8_t kCcModeRight = 23;
-constexpr uint8_t kCcMuteLeft = 4, kCcMuteRight = 24;
-constexpr uint8_t kCcBipolarLeft = 5, kCcBipolarRight = 25;
-constexpr uint8_t kCcRateLeft = 2, kCcRateRight = 22;
-constexpr uint8_t kCcAttenuversionLeft = 7, kCcAttenuversionRight = 27;
-constexpr uint8_t kCcLfoShapeLeft = 12, kCcLfoShapeRight = 32;
-constexpr uint8_t kCcEnvShapeLeft = 15, kCcEnvShapeRight = 35;
-constexpr uint8_t kCcCvScaleLeft = 18, kCcCvScaleRight = 38;
 constexpr uint8_t kModeValues[] = {21,63,106};
-constexpr uint8_t kChannelMasks[] = {1,2,4,3,5,6,7};
-constexpr uint8_t kMidiChannelsPerBank = 3;
 }
 
 void NeoTrinityController::Init() {
-    side_mode_ = SideMode::LEFT;
     active_page_ = 0;
     LoadDefaultConfiguration();
     voice_mode_ = config_.hardware.voice_mode_startup_enabled;
@@ -34,18 +22,8 @@ void NeoTrinityController::Init() {
         for (auto &assignment : knob)
             for (auto &channel : assignment)
                 for (auto &side : channel) side = 255;
-    bank_index_ = 0;
     neo_mode_ = NeoMode::LFO;
-    channel_mask_ = 1;
-    last_effective_mask_ = channel_mask_;
-    reset_voltage_active_ = false;
-    reset_last_voltage_ms_ = to_ms_since_boot(get_absolute_time());
-    reset_last_value_ = 0;
     lfo_rate_hz_ = 1.0f;
-    last_mode_value_ = 255;
-    for (auto &pot : last_sent_)
-        for (auto &channel : pot)
-            for (auto &side : channel) side = 255;
 
     for (uint8_t p=0; p<static_cast<uint8_t>(Hardware::Pot::COUNT); ++p)
         Kastle2::base.SetMidiOutPotEnabled(static_cast<Hardware::Pot>(p),false);
@@ -60,14 +38,8 @@ void NeoTrinityController::Init() {
     mod_initialized_.fill(false);
     mod_active_.fill(false);
     mod_last_change_ms_.fill(0);
-    overlay_masks_.fill(0);
-    overlay_assigning_ = false;
-    overlay_target_pot_ = -1;
-    overlay_preview_mask_ = channel_mask_;
-    overlay_confirm_mask_ = 0;
-    overlay_confirm_started_ms_ = 0;
     led_feedback_until_ = 0;
-    SendModeCc(0,0,neo_mode_);
+    DispatchMacro(0, kModeValues[static_cast<uint8_t>(neo_mode_)]);
 }
 void NeoTrinityController::DeInit() {}
 
@@ -88,91 +60,6 @@ bool NeoTrinityController::PotMoved(uint16_t now,uint16_t before,uint16_t thresh
     return now>before ? now-before>=threshold : before-now>=threshold;
 }
 
-void NeoTrinityController::SendModeCc(uint8_t channel,uint8_t side,NeoMode mode) {
-    if(channel>=15 || side>=2) return;
-    const uint8_t cc=side==0?kCcModeLeft:kCcModeRight;
-    const uint8_t value=kModeValues[static_cast<uint8_t>(mode)];
-    midi::Message msg(midi::Message::Type::CONTROL_CHANGE,channel,cc,value);
-    Kastle2::midi.Send(&msg);
-}
-void NeoTrinityController::SendVoicePair(uint8_t channel) {
-    SendModeCc(channel,0,NeoMode::CV);
-    SendModeCc(channel,1,NeoMode::ENV);
-}
-void NeoTrinityController::SetNeoMode(NeoMode mode) {
-    if(side_mode_==SideMode::VOICE || mode==neo_mode_) return;
-    neo_mode_=mode;
-    last_mode_value_=static_cast<uint8_t>(mode);
-    const uint8_t side=side_mode_==SideMode::LEFT?0:1;
-    const uint8_t effective_mask=GetEffectiveGlobalMask();
-    for(uint8_t local=0;local<3;++local)
-        if(effective_mask&(1u<<local))
-            SendModeCc(static_cast<uint8_t>(bank_index_*kMidiChannelsPerBank+local),side,neo_mode_);
-    for(auto &pot:last_sent_)
-        for(auto &channel:pot)
-            for(auto &value:channel) value=255;
-    led_feedback_until_=to_ms_since_boot(get_absolute_time())+180;
-}
-void NeoTrinityController::SetArrangement(SideMode mode) {
-    if(mode==side_mode_) return;
-    side_mode_=mode;
-    const uint8_t effective_mask=GetEffectiveGlobalMask();
-    if(side_mode_==SideMode::VOICE) {
-        for(uint8_t local=0;local<3;++local)
-            if(effective_mask&(1u<<local))
-                SendVoicePair(static_cast<uint8_t>(bank_index_*kMidiChannelsPerBank+local));
-    } else {
-        const uint8_t side=side_mode_==SideMode::LEFT?0:1;
-        for(uint8_t local=0;local<3;++local)
-            if(effective_mask&(1u<<local))
-                SendModeCc(static_cast<uint8_t>(bank_index_*kMidiChannelsPerBank+local),side,neo_mode_);
-    }
-    for(auto &pot:last_sent_)
-        for(auto &channel:pot)
-            for(auto &value:channel) value=255;
-    led_feedback_until_=to_ms_since_boot(get_absolute_time())+220;
-}
-void NeoTrinityController::SetChannelMask(uint8_t mask) {
-    mask &= 0x07;
-    if(mask==0 || mask==channel_mask_) return;
-    channel_mask_=mask;
-    // A global mask change resets every per-knob destination.
-    overlay_masks_.fill(0);
-    overlay_confirm_mask_=0;
-    const uint8_t effective_mask=GetEffectiveGlobalMask();
-    for(uint8_t local=0;local<3;++local) {
-        if(!(effective_mask&(1u<<local))) continue;
-        const uint8_t channel=static_cast<uint8_t>(bank_index_*kMidiChannelsPerBank+local);
-        if(side_mode_==SideMode::VOICE) SendVoicePair(channel);
-        else SendModeCc(channel,side_mode_==SideMode::LEFT?0:1,neo_mode_);
-    }
-    last_effective_mask_=effective_mask;
-    for(auto &pot:last_sent_)
-        for(auto &channel:pot)
-            for(auto &value:channel) value=255;
-    led_feedback_until_=to_ms_since_boot(get_absolute_time())+180;
-}
-void NeoTrinityController::SetBank(uint8_t bank) {
-    if(bank>=kBankCount || bank==bank_index_) return;
-    bank_index_=bank;
-    const uint8_t effective_mask=GetEffectiveGlobalMask();
-    for(uint8_t local=0;local<3;++local) {
-        if(!(effective_mask&(1u<<local))) continue;
-        const uint8_t channel=static_cast<uint8_t>(bank_index_*kMidiChannelsPerBank+local);
-        if(side_mode_==SideMode::VOICE) SendVoicePair(channel);
-        else SendModeCc(channel,side_mode_==SideMode::LEFT?0:1,neo_mode_);
-    }
-    last_effective_mask_=effective_mask;
-    for(auto &pot:last_sent_)
-        for(auto &channel:pot)
-            for(auto &value:channel) value=255;
-    led_feedback_until_=to_ms_since_boot(get_absolute_time())+260;
-    bank_feedback_until_=to_ms_since_boot(get_absolute_time())+650;
-}
-void NeoTrinityController::CycleBank() {
-    SetBank(static_cast<uint8_t>((bank_index_+1)%kBankCount));
-}
-
 void NeoTrinityController::CyclePage(bool forward) {
     if (config_.page_count == 0) return;
     if (forward)
@@ -185,12 +72,6 @@ void NeoTrinityController::CyclePage(bool forward) {
             for (auto &channel : assignment)
                 for (auto &side : channel) side = 255;
     led_feedback_until_ = to_ms_since_boot(get_absolute_time()) + 220;
-}
-
-void NeoTrinityController::CycleArrangement(bool forward) {
-    int value=static_cast<int>(side_mode_);
-    value=(value+(forward?1:2))%3;
-    SetArrangement(static_cast<SideMode>(value));
 }
 
 void NeoTrinityController::HandleShiftGesture() {
@@ -250,173 +131,6 @@ void NeoTrinityController::HandleShiftGesture() {
         }
         mode_gesture_used_ = false;
     }
-}
-
-void NeoTrinityController::HandleOverlayGesture() {
-    const bool shift=Kastle2::hw.Pressed(Hardware::Button::SHIFT);
-    const bool mode=Kastle2::hw.Pressed(Hardware::Button::MODE);
-
-    // MODE alone enters overlay assignment. SHIFT+MODE remains the bank chord.
-    if(Kastle2::hw.JustPressed(Hardware::Button::MODE) && !shift) {
-        overlay_assigning_=true;
-        overlay_target_pot_=-1;
-        overlay_preview_mask_=channel_mask_;
-        overlay_mask_changed_=false;
-        overlay_mask_baseline_=ReadPot(2);
-        overlay_pot_baselines_.fill(0);
-        constexpr size_t targets[] = {1,3,4,5};
-        for(size_t p : targets) overlay_pot_baselines_[p]=ReadPot(p);
-    }
-
-    if(overlay_assigning_ && mode && !shift) {
-        // The first eligible control knob moved selects the overlay target.
-        if(overlay_target_pot_<0) {
-            constexpr size_t targets[] = {1,3,4,5};
-            for(size_t p : targets) {
-                if(PotMoved(ReadPot(p),overlay_pot_baselines_[p])) {
-                    overlay_target_pot_=static_cast<int8_t>(p);
-                    break;
-                }
-            }
-        }
-
-        // Once a target knob is selected, knob 3 previews its overlay mask.
-        // Before that, MODE+knob 3 is reserved for RESET attenuverter depth.
-        if(overlay_target_pot_>=0) {
-            const uint16_t mask_pot=ReadPot(2);
-            if(PotMoved(mask_pot,overlay_mask_baseline_)) {
-                const uint8_t index=static_cast<uint8_t>(
-                    std::min<uint16_t>((static_cast<uint32_t>(mask_pot)*7u)/4096u,6));
-                overlay_preview_mask_=kChannelMasks[index];
-                overlay_mask_changed_=true;
-                overlay_mask_baseline_=mask_pot;
-            }
-        }
-    }
-
-    if(Kastle2::hw.JustReleased(Hardware::Button::MODE) && overlay_assigning_) {
-        if(overlay_target_pot_>=0) {
-            mode_gesture_used_=true;
-            if(overlay_mask_changed_ && overlay_preview_mask_!=0) {
-                const size_t target=static_cast<size_t>(overlay_target_pot_);
-                overlay_masks_[target]=overlay_preview_mask_;
-                for(auto &channel:last_sent_[target])
-                    for(auto &value:channel) value=255;
-                overlay_confirm_mask_=overlay_preview_mask_;
-                overlay_confirm_started_ms_=to_ms_since_boot(get_absolute_time());
-            }
-        }
-        overlay_assigning_=false;
-        overlay_target_pot_=-1;
-        // A MODE tap with no overlay target remains an arrangement-cycle tap.
-    }
-
-    // If SHIFT joins an in-progress assignment, cancel it cleanly.
-    if(overlay_assigning_ && shift) {
-        overlay_assigning_=false;
-        overlay_target_pot_=-1;
-        mode_gesture_used_=true;
-    }
-}
-
-void NeoTrinityController::SendPotCc(size_t pot,uint8_t cc_left,uint8_t cc_right,uint8_t value) {
-    if(pot>=kPots) return;
-    const uint8_t destination_mask=overlay_masks_[pot]?overlay_masks_[pot]:GetEffectiveGlobalMask();
-    for(uint8_t local=0;local<3;++local) {
-        if(!(destination_mask&(1u<<local))) continue;
-        const uint8_t ch=static_cast<uint8_t>(bank_index_*kMidiChannelsPerBank+local);
-        const uint8_t first=side_mode_==SideMode::RIGHT?1:0;
-        const uint8_t last=side_mode_==SideMode::LEFT?0:1;
-        for(uint8_t side=first;side<=last;++side) {
-            const uint8_t cc=side==0?cc_left:cc_right;
-            if(last_sent_[pot][ch][side]==value) continue;
-            midi::Message msg(midi::Message::Type::CONTROL_CHANGE,ch,cc,value);
-            if(Kastle2::midi.Send(&msg)) last_sent_[pot][ch][side]=value;
-        }
-    }
-}
-void NeoTrinityController::SendModeSpecificPot(uint8_t value) {
-    const uint8_t effective_mask=GetEffectiveGlobalMask();
-    for(uint8_t local=0;local<3;++local) {
-        if(!(effective_mask&(1u<<local))) continue;
-        const uint8_t ch=static_cast<uint8_t>(bank_index_*kMidiChannelsPerBank+local);
-        if(side_mode_==SideMode::VOICE) {
-            if(last_sent_[2][ch][0]!=value) {
-                midi::Message msg(midi::Message::Type::CONTROL_CHANGE,ch,kCcCvScaleLeft,value);
-                if(Kastle2::midi.Send(&msg)) last_sent_[2][ch][0]=value;
-            }
-            if(last_sent_[2][ch][1]!=value) {
-                midi::Message msg(midi::Message::Type::CONTROL_CHANGE,ch,kCcEnvShapeRight,value);
-                if(Kastle2::midi.Send(&msg)) last_sent_[2][ch][1]=value;
-            }
-        } else {
-            const uint8_t side=side_mode_==SideMode::LEFT?0:1;
-            uint8_t cc=0;
-            if(neo_mode_==NeoMode::LFO) cc=side==0?kCcLfoShapeLeft:kCcLfoShapeRight;
-            else if(neo_mode_==NeoMode::ENV) cc=side==0?kCcEnvShapeLeft:kCcEnvShapeRight;
-            else cc=side==0?kCcCvScaleLeft:kCcCvScaleRight;
-            if(last_sent_[2][ch][side]!=value) {
-                midi::Message msg(midi::Message::Type::CONTROL_CHANGE,ch,cc,value);
-                if(Kastle2::midi.Send(&msg)) last_sent_[2][ch][side]=value;
-            }
-        }
-    }
-}
-
-uint8_t NeoTrinityController::GetEffectiveGlobalMask() const {
-    if(!reset_voltage_active_ || !Kastle2::hw.Pressed(Hardware::Button::MODE) ||
-       (overlay_assigning_ && overlay_target_pot_>=0))
-        return channel_mask_;
-
-    // MODE + LFO MOD attenuverts the RESET voltage. The knob center is zero;
-    // positive/negative travel applies up to +/-3 steps in the circular mask list.
-    const int32_t attenuverter=static_cast<int32_t>(ReadPot(2))-2048;
-    const int32_t reset_cv=reset_last_value_;
-    const int32_t numerator=reset_cv*attenuverter*3;
-    constexpr int32_t denominator=4095*2048;
-    const int32_t offset=numerator>=0
-        ? (numerator+denominator/2)/denominator
-        : (numerator-denominator/2)/denominator;
-
-    uint8_t base_index=0;
-    for(uint8_t i=0;i<7;++i) {
-        if(kChannelMasks[i]==channel_mask_) {
-            base_index=i;
-            break;
-        }
-    }
-    const int32_t wrapped=(static_cast<int32_t>(base_index)+offset+7*4)%7;
-    return kChannelMasks[static_cast<uint8_t>(wrapped)];
-}
-
-void NeoTrinityController::UpdateResetMaskModulation(uint32_t now) {
-    const int32_t raw=std::clamp<int32_t>(
-        Kastle2::hw.GetAnalogValue(Hardware::AnalogInput::RESET),0,4095);
-    if(raw>kResetVoltageThreshold) {
-        reset_voltage_active_=true;
-        reset_last_voltage_ms_=now;
-        reset_last_value_=static_cast<uint16_t>(raw);
-    } else if(now-reset_last_voltage_ms_>=kModIdleTimeoutMs) {
-        reset_voltage_active_=false;
-        reset_last_value_=0;
-    }
-
-    const uint8_t effective_mask=GetEffectiveGlobalMask();
-    if(effective_mask==last_effective_mask_) return;
-
-    // Reassert mode configuration on channels newly selected by the CV offset.
-    for(uint8_t local=0;local<3;++local) {
-        if(!(effective_mask&(1u<<local))) continue;
-        const uint8_t channel=static_cast<uint8_t>(bank_index_*kMidiChannelsPerBank+local);
-        if(side_mode_==SideMode::VOICE) SendVoicePair(channel);
-        else SendModeCc(channel,side_mode_==SideMode::LEFT?0:1,neo_mode_);
-    }
-    last_effective_mask_=effective_mask;
-
-    // Force current physical values to the newly selected destinations.
-    for(auto &pot:last_sent_)
-        for(auto &channel:pot)
-            for(auto &value:channel) value=255;
 }
 
 void NeoTrinityController::UpdateModulationActivity(uint32_t now) {
@@ -569,15 +283,7 @@ void NeoTrinityController::UpdateDirectControls() {
 }
 void NeoTrinityController::UpdateLeds() {
     const uint32_t now=to_ms_since_boot(get_absolute_time());
-    if(now<bank_feedback_until_) {
-        switch(bank_index_) {
-        case 0: Kastle2::hw.SetLed(Hardware::Led::LED_1,0,0,255); break;
-        case 1: Kastle2::hw.SetLed(Hardware::Led::LED_1,160,0,255); break;
-        case 2: Kastle2::hw.SetLed(Hardware::Led::LED_1,0,190,190); break;
-        case 3: Kastle2::hw.SetLed(Hardware::Led::LED_1,255,128,0); break;
-        default: Kastle2::hw.SetLed(Hardware::Led::LED_1,255,0,128); break;
-        }
-    } else if(now<led_feedback_until_) {
+    if(now<led_feedback_until_) {
         Kastle2::hw.SetLed(Hardware::Led::LED_1,255,255,255);
     } else if (voice_mode_) {
         Kastle2::hw.SetLed(Hardware::Led::LED_1,255,255,255);
