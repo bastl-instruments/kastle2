@@ -72,7 +72,7 @@ $('#knobs').addEventListener('click',e=>{let card=e.target.closest('[data-knob]'
 $('#knobs').addEventListener('change',e=>{
  if(e.target.matches('.dest')||e.target.matches('.neochan')||e.target.matches('.cc')){redrawJson();return}
  if(!e.target.matches('.pn'))return;let preset=catalog.find(x=>x[1].toLowerCase()===e.target.value.trim().toLowerCase()||x[0]===e.target.value.trim());if(preset){$('.cc',e.target.closest('.param')).value=preset[2];redrawJson()}});
-$('#knobs').addEventListener('input',redrawJson);
+$('#knobs').addEventListener('input',e=>{if(e.target.matches('.pn')){const preset=catalog.find(x=>x[1].toLowerCase()===e.target.value.trim().toLowerCase()||x[0]===e.target.value.trim());if(preset){const cc=$('.cc',e.target.closest('.param'));if(cc)cc.value=preset[2]}}redrawJson()});
 ['pname','palias','pcomment','color'].forEach(id=>$('#'+id).addEventListener('input',()=>{collect();$('#tabs').innerHTML=state.pages.map((p,i)=>`<button class="tab ${i===active?'active':''}" data-page="${i}"><i class="swatch" style="background:${p.ledColor}"></i>${esc(p.name||'Untitled')}</button>`).join('');$('#json').textContent=JSON.stringify(state,null,2)}));
 $('#new').onclick=()=>{collect();state.pages.push(mkPage(`Page ${state.pages.length+1}`,colors[state.pages.length%colors.length]));active=state.pages.length-1;render();status('New page created with default knob assignments.')};
 $('#duplicate').onclick=()=>{collect();let p=JSON.parse(JSON.stringify(state.pages[active]));p.id=id();p.name=(p.name||'Page')+' copy';p.ledColor=colors[state.pages.length%colors.length];state.pages.splice(active+1,0,p);active++;render();status('Page duplicated.')};
