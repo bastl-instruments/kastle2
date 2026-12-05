@@ -2,7 +2,7 @@
 
 ## Configuration contract
 
-The browser editor JSON is the configuration source of truth. The browser generator can emit a K2NT binary configuration block; the firmware validates and loads that block from flash. A generated fixed-size C++ configuration remains compiled into the application as the recovery/default configuration. The microcontroller does not parse JSON.
+The single-page browser editor is the configuration source of truth. JSON is the portable patch format for importing, exporting, and sharing configurations without connecting to hardware. The editor's local Commit action validates and snapshots the current in-memory patch; subsequent edits invalidate that snapshot. Firmware export serializes only the committed snapshot into a K2NT binary block and merges it with the selected controller firmware UF2. This local commit is not a Git commit and is lost when the page is refreshed. A generated fixed-size C++ configuration remains compiled into the application as the recovery/default configuration. The microcontroller does not parse JSON.
 
 The configuration is divided into three independent layers:
 
@@ -72,7 +72,7 @@ The firmware representation is fixed-size:
 - 6 macros per page;
 - up to 8 parameter assignments per macro.
 
-These limits should be checked by the JSON-to-C++ exporter. The browser may retain richer comments/labels, but generated firmware data must fit the fixed arrays. MIDI channel resolution, device index, A–F channel, base CC, and the B/D/F +20 CC offset must be validated before compilation.
+These limits are checked by the editor before local commit and again during binary serialization. The browser may retain richer comments/labels, but generated firmware data must fit the fixed arrays. MIDI channel resolution, device index, A–F channel, base CC, and the B/D/F +20 CC offset must be validated before compilation.
 
 ## K2NT flash configuration format
 
@@ -93,7 +93,7 @@ Payload begins with device count, first MIDI channel, page count, and one reserv
 
 Strings are referenced directly from the flash XIP mapping after validation, so the decoder does not need a separate large RAM string pool. The parser checks the magic, version, header size, payload bounds, CRC, string termination, enum values, page/assignment limits, and routing validity before replacing the active configuration. Any failure leaves the compiled fallback configuration intact.
 
-The browser generator can export the raw `.k2nt` block or merge it into a controller firmware UF2. For the merged UF2, select the matching firmware artifact produced by the `Build Neo Trinity Controller` GitHub Actions workflow. The browser pads the configuration to 4 KiB flash-sector boundaries, inserts it at `0x10080000`, fills address gaps, regenerates UF2 block numbering, and validates the merged file. Do not use a firmware UF2 built for a different application or hardware revision.
+The unified editor requires a matching base firmware UF2 from the `Build Neo Trinity Controller` GitHub Actions workflow. After the user commits the patch locally, the page serializes that committed configuration, pads it to 4 KiB flash-sector boundaries, inserts it at `0x10080000`, fills address gaps, regenerates UF2 block numbering, validates the merged file, and downloads one configured firmware UF2. JSON import/export remains an optional patch-exchange feature; it is not required for firmware generation. Do not use a firmware UF2 built for a different application or hardware revision.
 
 The reserved block is a logical allocation within the shared `USER_DATA` region. Other applications that use the same region must not write over the first 64 KiB when this controller firmware is installed.
 
@@ -107,6 +107,6 @@ The runtime has removed the fixed bank index, global channel mask, per-knob chan
 4. Replace side-selection and VOICE fan-out with explicit A–F assignment routing. (Implemented.)
 5. Drive LED 2 from the active page color. (Implemented.)
 6. Apply the six fixed physical patchbay inputs to their corresponding macro values before dispatch. (Implemented.)
-7. Add a JSON-to-C++ export step and compile-time validation.
+7. Add a single-page editor with local commit, patch JSON import/export, and configured UF2 generation. (Implemented.)
 
 The retired bank/channel-mask/overlay/RESET and runtime L/R/VOICE routing behaviors are not retained as fallbacks. Patchbay modulation remains positional and fixed in firmware; there is no source-to-target route configuration.
