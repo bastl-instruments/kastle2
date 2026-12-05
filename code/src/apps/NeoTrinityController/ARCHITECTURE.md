@@ -53,7 +53,7 @@ SHIFT is a modifier, not a separate global L/R toggle. At SHIFT press, firmware 
 
 The SHIFT+MODE chord takes precedence over SHIFT+knob gestures and advances the page once. The chord is edge-triggered/debounced so holding both buttons cannot advance repeatedly.
 
-MODE must not change pages. Its tap toggles VOICE; MODE held may continue to serve any separately specified modulation/overlay gesture, but that behavior must not be allowed to accidentally toggle VOICE on release.
+MODE tap toggles VOICE. SHIFT+MODE advances a page; SHIFT tap moves to the previous page. MODE is no longer used for channel-mask or overlay assignment.
 
 ## LEDs
 
@@ -61,7 +61,7 @@ MODE must not change pages. Its tap toggles VOICE; MODE held may continue to ser
 - LED 1 may indicate VOICE state or another global runtime state; page identity belongs to LED 2.
 - LED 3 retains the existing Neo Trinity mode/LFO indication unless a later UI specification changes it.
 
-The previous LED 2 channel-mask visualization is retired when routing becomes explicit per assignment.
+LED 2 now displays the active page's configured RGB color.
 
 ## Patchbay modulation
 
@@ -83,11 +83,11 @@ These limits should be checked by the JSON-to-C++ exporter. The browser may reta
 
 ## Migration from the existing controller
 
-The existing implementation is still organized around a global arrangement, fixed knob-to-CC mappings, fixed bank index, global channel mask, and the earlier overlay/RESET gestures. The new configuration model is the first architecture layer; runtime integration should replace those fixed routing paths in this order:
+The runtime has now removed the fixed bank index, global channel mask, per-knob channel-mask overlays, and RESET-driven mask-offset gesture. Page assignments are the only MIDI destination model: each assignment resolves to one explicit device and local channel, and each physical knob independently selects LEFT or RIGHT. VOICE fans assignments to both sides (with the special CV-left / ENV-right behavior for MODE_PARAMETER). The old overlay and RESET mask behavior is intentionally retired.
 
 1. Add a default one-page configuration equivalent to the current six direct controls.
 2. Replace fixed knob send calls with the macro dispatcher and per-assignment cache.
-3. Replace bank/arrangement gestures with page cycling and per-knob SHIFT+turn side selection.
+3. Replace bank/arrangement gestures with page cycling and per-knob SHIFT+turn side selection. (Implemented.)
 4. Replace global side mode with the VOICE override.
 5. Drive LED 2 from the active page color.
 6. Move patchbay modulation targets into configuration and verify the JSON schema exposes all modulation settings.
