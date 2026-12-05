@@ -29,12 +29,15 @@ const defaults=[['mode_select','Mode selection'],['mute','Mute'],['mode_paramete
 const colors=['#3978c5','#8b5cc7','#18a2b8','#d97732','#d65a91','#5d9b65','#c18b36','#65758b'];
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const id=()=>`page-${Math.random().toString(36).slice(2,9)}`;
-let active=0;\nlet committedConfig=null;\nlet committedJson='';
+let active=0;
+let committedConfig=null;
+let committedJson='';
 const mkParam=(key,d=0)=>{let p=catalog.find(x=>x[0]===key)||['custom_parameter',key,0];return{parameter:p[0],parameterLabel:p[1],deviceIndex:d,neoChannel:'A',baseCc:p[2],alias:'',comment:''}};
 const mkPage=(name='Default',color=colors[0])=>{let knobs={};defaults.forEach(([k,a],i)=>knobs[i+1]={alias:a,comment:'',parameters:[mkParam(k)]});return{id:id(),name,alias:'',comment:'',ledColor:color,knobs}};
 const fresh=()=>({schemaVersion:4,patch:{neoTrinityDevices:5,firstMidiChannel:1,channelsPerDevice:3},pages:[mkPage()]});
 let state=fresh();
-function status(s,w=false){$('#status').textContent=s;$('#status').className='status'+(w?' warning':'')}\nfunction markDirty(){if(committedConfig){$('#commitStatus').textContent='Edits since last commit — commit again before exporting.';$('#commitStatus').className='tiny warning'}else{$('#commitStatus').textContent='No committed configuration. Commit the patch to enable firmware export.';$('#commitStatus').className='tiny warning'}$('#export').disabled=true;$('#copy').disabled=true;$('#buildUf2').disabled=true}
+function status(s,w=false){$('#status').textContent=s;$('#status').className='status'+(w?' warning':'')}
+function markDirty(){if(committedConfig){$('#commitStatus').textContent='Edits since last commit — commit again before exporting.';$('#commitStatus').className='tiny warning'}else{$('#commitStatus').textContent='No committed configuration. Commit the patch to enable firmware export.';$('#commitStatus').className='tiny warning'}$('#export').disabled=true;$('#copy').disabled=true;$('#buildUf2').disabled=true}
 function collect(){
  const page=state.pages[active];
  $$('#knobs [data-knob]').forEach(card=>{
