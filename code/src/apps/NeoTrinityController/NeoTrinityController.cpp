@@ -26,6 +26,14 @@ constexpr uint8_t kMidiChannelsPerBank = 3;
 
 void NeoTrinityController::Init() {
     side_mode_ = SideMode::LEFT;
+    voice_mode_ = false;
+    active_page_ = 0;
+    LoadDefaultConfiguration();
+    knob_sides_ = config_.hardware.knob_sides;
+    for (auto &knob : assignment_last_sent_)
+        for (auto &assignment : knob)
+            for (auto &channel : assignment)
+                for (auto &side : channel) side = 255;
     bank_index_ = 0;
     neo_mode_ = NeoMode::LFO;
     channel_mask_ = 1;
@@ -407,32 +415,124 @@ uint16_t NeoTrinityController::ApplyAttenuverter(size_t input,uint16_t knob_valu
     return static_cast<uint16_t>(std::clamp<int32_t>(modulated,0,4095));
 }
 
-void NeoTrinityController::UpdateDirectControls() {
-    // Knob 1 selects the output mode; it is not a continuous parameter control.
-    if(side_mode_!=SideMode::VOICE && !Kastle2::hw.Pressed(Hardware::Button::MODE)) {
-        const uint16_t p1=ReadPot(0);
-        const uint8_t band=static_cast<uint8_t>(std::min<uint16_t>((static_cast<uint32_t>(p1)*3u)/4096u,2));
-        SetNeoMode(static_cast<NeoMode>(band));
-    }
 
-    // Knob 2: MUTE. Knob 3 normally controls the mode-specific destination.
-    // While MODE is held without an overlay target, knob 3 is RESET attenuverter depth.
-    SendPotCc(1,kCcMuteLeft,kCcMuteRight,ToCcValue(ReadPot(1)));
-    if(!Kastle2::hw.Pressed(Hardware::Button::MODE))
-        SendModeSpecificPot(ToCcValue(ApplyAttenuverter(2,ReadPot(2))));
-
-    // Knob 4: BIPOLAR. Pitch Mod (PITCH_1) -> RATE; Timbre Mod (PARAM_1)
-    // -> ATTENUVERSION. Each knob is direct when its CV input has been idle.
-    SendPotCc(3,kCcBipolarLeft,kCcBipolarRight,ToCcValue(ReadPot(3)));
-    SendPotCc(4,kCcRateLeft,kCcRateRight,ToCcValue(ApplyAttenuverter(0,ReadPot(4))));
-    SendPotCc(5,kCcAttenuversionLeft,kCcAttenuversionRight,ToCcValue(ApplyAttenuverter(1,ReadPot(5))));
-
-    // Knob 7 controls Kastle's internal LFO; route its output from the patchbay.
-    const float normalized=static_cast<float>(ReadPot(6))/4095.0f;
-    lfo_rate_hz_=kMinLfoHz+normalized*(kMaxLfoHz-kMinLfoHz);
-    Kastle2::base.GetLfo().SetFrequency(lfo_rate_hz_);
+void NeoTrinityController::LoadDefaultConfiguration() {
+    using namespace neo_trinity;
+    config_ = ControlConfiguration{};
+    config_.patch.device_count = 1;
+    config_.patch.first_midi_channel = 1;
+    config_.hardware.voice_mode_startup_enabled = false;
+    config_.hardware.modulation_activity_threshold = kModActivityThreshold;
+    config_.hardware.modulation_idle_timeout_ms = kModIdleTimeoutMs;
+    config_.hardware.knob_sides.fill(Side::LEFT);
+    config_.hardware.modulation_routes[0] = {true, ModSource::PITCH_MOD, 4, 127};
+    config_.hardware.modulation_routes[1] = {true, ModSource::TIMBRE_MOD, 5, 127};
+    config_.hardware.modulation_routes[2] = {true, ModSource::MODE_MOD, 2, 127};
+    config_.page_count = 1;
+    ControlPage &page = config_.pages[0];
+    page.id = "default";
+    page.name = "Default";
+    page.alias = "Default";
+    page.led2_color = {48, 112, 196};
+    const auto set = [&page](uint8_t knob, const char *alias,
+                             ParameterKind kind, uint8_t cc, const char *label) {
+        KnobMacro &macro = page.knobs[knob];
+        macro.alias = alias;
+        macro.assignment_count = 1;
+        macro.assignments[0] = {kind, 0, 0, cc, label, "", ""};
+    };
+    set(0, "Mode selection", ParameterKind::MODE_SELECT, 3, "Mode selection");
+    set(1, "Mute", ParameterKind::MUTE, 4, "Mute");
+    set(2, "Mode-specific parameter", ParameterKind::MODE_PARAMETER, 12, "Mode-specific parameter");
+    set(3, "Bipolar", ParameterKind::BIPOLAR, 5, "Bipolar");
+    set(4, "Rate", ParameterKind::RATE, 2, "Rate");
+    set(5, "Attenuversion", ParameterKind::ATTENUVERSION, 7, "Attenuversion");
 }
 
+uint8_t NeoTrinityController::ResolveAssignmentValue(
+    const neo_trinity::ParameterAssignment &assignment, uint8_t value) const {
+    if (assignment.kind == neo_trinity::ParameterKind::MODE_SELECT)
+        return kModeValues[static_cast<uint8_t>(neo_mode_)];
+    return value;
+}
+
+void NeoTrinityController::SendAssignment(
+    size_t knob_index, size_t assignment_index,
+    const neo_trinity::ParameterAssignment &assignment,
+    uint8_t value, bool force_both_sides) {
+    using namespace neo_trinity;
+    if (knob_index >= kKnobCount || assignment_index >= kMaxAssignmentsPerKnob ||
+        !IsValidAssignment(config_.patch, assignment)) return;
+    const uint8_t channel = ResolveMidiChannel(config_.patch, assignment);
+    const bool both = force_both_sides || voice_mode_ || side_mode_ == SideMode::VOICE;
+    uint8_t left_cc = assignment.base_cc;
+    uint8_t right_cc = static_cast<uint8_t>(assignment.base_cc + kRightSideCcOffset);
+    uint8_t left_value = value;
+    uint8_t right_value = value;
+    if (assignment.kind == ParameterKind::MODE_PARAMETER) {
+        switch (neo_mode_) {
+        case NeoMode::LFO: left_cc = 12; right_cc = 32; break;
+        case NeoMode::ENV: left_cc = 15; right_cc = 35; break;
+        case NeoMode::CV: left_cc = 18; right_cc = 38; break;
+        }
+        if (both) { left_cc = 18; right_cc = 35; }
+    } else if (assignment.kind == ParameterKind::MODE_SELECT) {
+        left_cc = 3;
+        right_cc = 23;
+        if (both) {
+            left_value = kModeValues[static_cast<uint8_t>(NeoMode::CV)];
+            right_value = kModeValues[static_cast<uint8_t>(NeoMode::ENV)];
+        }
+    }
+    const uint8_t first_side = both ? 0 :
+        ((side_mode_ == SideMode::RIGHT ||
+          (side_mode_ != SideMode::LEFT && knob_sides_[knob_index] == Side::RIGHT)) ? 1 : 0);
+    const uint8_t last_side = both ? 1 : first_side;
+    for (uint8_t side = first_side; side <= last_side; ++side) {
+        const uint8_t cc = side == 0 ? left_cc : right_cc;
+        const uint8_t send_value = side == 0 ? left_value : right_value;
+        uint8_t &cached = assignment_last_sent_[knob_index][assignment_index][channel][side];
+        if (cached == send_value) continue;
+        midi::Message msg(midi::Message::Type::CONTROL_CHANGE, channel, cc, send_value);
+        if (Kastle2::midi.Send(&msg)) cached = send_value;
+    }
+}
+
+void NeoTrinityController::DispatchMacro(size_t knob_index, uint8_t value) {
+    using namespace neo_trinity;
+    if (active_page_ >= config_.page_count || knob_index >= kKnobCount) return;
+    const KnobMacro &macro = config_.pages[active_page_].knobs[knob_index];
+    const uint8_t count = std::min<uint8_t>(macro.assignment_count, kMaxAssignmentsPerKnob);
+    for (uint8_t i = 0; i < count; ++i) {
+        const ParameterAssignment &assignment = macro.assignments[i];
+        SendAssignment(knob_index, i, assignment, ResolveAssignmentValue(assignment, value));
+    }
+}
+
+
+void NeoTrinityController::UpdateDirectControls() {
+    if (side_mode_ != SideMode::VOICE && !Kastle2::hw.Pressed(Hardware::Button::MODE)) {
+        const uint16_t p1 = ReadPot(0);
+        const uint8_t band = static_cast<uint8_t>(std::min<uint16_t>((static_cast<uint32_t>(p1) * 3u) / 4096u, 2));
+        if (static_cast<uint8_t>(neo_mode_) != band) {
+            neo_mode_ = static_cast<NeoMode>(band);
+            for (auto &knob : assignment_last_sent_)
+                for (auto &assignment : knob)
+                    for (auto &channel : assignment)
+                        for (auto &side : channel) side = 255;
+        }
+    }
+    DispatchMacro(1, ToCcValue(ReadPot(1)));
+    if (!Kastle2::hw.Pressed(Hardware::Button::MODE))
+        DispatchMacro(2, ToCcValue(ApplyAttenuverter(2, ReadPot(2))));
+    DispatchMacro(3, ToCcValue(ReadPot(3)));
+    DispatchMacro(4, ToCcValue(ApplyAttenuverter(0, ReadPot(4))));
+    DispatchMacro(5, ToCcValue(ApplyAttenuverter(1, ReadPot(5))));
+    const float normalized = static_cast<float>(ReadPot(6)) / 4095.0f;
+    lfo_rate_hz_ = kMinLfoHz + normalized * (kMaxLfoHz - kMinLfoHz);
+    Kastle2::base.GetLfo().SetFrequency(lfo_rate_hz_);
+    DispatchMacro(0, kModeValues[static_cast<uint8_t>(neo_mode_)]);
+}
 void NeoTrinityController::UpdateLeds() {
     const uint32_t now=to_ms_since_boot(get_absolute_time());
     if(now<bank_feedback_until_) {
