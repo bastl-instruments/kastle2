@@ -2,7 +2,7 @@
 
 ## Configuration contract
 
-The browser editor JSON is the configuration source of truth. The firmware consumes a generated, fixed-size C++ configuration (NeoTrinityConfig.hpp); it does not parse JSON on the microcontroller.
+The browser editor JSON is the configuration source of truth. The browser generator can emit a K2NT binary configuration block; the firmware validates and loads that block from flash. A generated fixed-size C++ configuration remains compiled into the application as the recovery/default configuration. The microcontroller does not parse JSON.
 
 The configuration is divided into three independent layers:
 
@@ -73,6 +73,29 @@ The firmware representation is fixed-size:
 - up to 8 parameter assignments per macro.
 
 These limits should be checked by the JSON-to-C++ exporter. The browser may retain richer comments/labels, but generated firmware data must fit the fixed arrays. MIDI channel resolution, device index, A–F channel, base CC, and the B/D/F +20 CC offset must be validated before compilation.
+
+## K2NT flash configuration format
+
+The controller reserves the first 64 KiB of the Kastle 2 user-data region for its configuration. The XIP address is `0x10080000`; the corresponding physical flash offset is `0x00080000`. This is within the board's 8 MiB flash and is separate from the 512 KiB firmware region.
+
+The K2NT v1 block is little-endian:
+
+| Offset | Size | Field |
+|---:|---:|---|
+| 0 | 4 | ASCII magic `K2NT` |
+| 4 | 2 | Format version (1) |
+| 6 | 2 | Header size (16) |
+| 8 | 4 | Payload size in bytes |
+| 12 | 4 | CRC32 of payload (IEEE/ZIP polynomial) |
+| 16 | variable | Payload |
+
+Payload begins with device count, first MIDI channel, page count, and one reserved zero byte. Each page stores four length-prefixed UTF-8 strings (ID, name, alias, comment), RGB bytes, then six knob records. Each knob stores alias and comment strings, an assignment count, and that many assignment records. An assignment stores parameter-kind, device index, A–F channel index, base CC, then parameter label, alias, and comment strings. Each string is encoded as one unsigned byte of UTF-8 byte length (maximum 127), the bytes, and a NUL terminator. Parameter-kind values follow the `ParameterKind` enum order in `NeoTrinityConfig.hpp`.
+
+Strings are referenced directly from the flash XIP mapping after validation, so the decoder does not need a separate large RAM string pool. The parser checks the magic, version, header size, payload bounds, CRC, string termination, enum values, page/assignment limits, and routing validity before replacing the active configuration. Any failure leaves the compiled fallback configuration intact.
+
+The browser generator can export the raw `.k2nt` block or merge it into a controller firmware UF2. For the merged UF2, select the matching firmware artifact produced by the `Build Neo Trinity Controller` GitHub Actions workflow. The browser pads the configuration to 4 KiB flash-sector boundaries, inserts it at `0x10080000`, fills address gaps, regenerates UF2 block numbering, and validates the merged file. Do not use a firmware UF2 built for a different application or hardware revision.
+
+The reserved block is a logical allocation within the shared `USER_DATA` region. Other applications that use the same region must not write over the first 64 KiB when this controller firmware is installed.
 
 ## Migration from the existing controller
 
