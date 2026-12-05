@@ -184,8 +184,6 @@ $('#buildUf2').onclick=async()=>{
  }catch(err){$('#uf2Status').textContent='Firmware export failed: '+err.message;$('#uf2Status').className='status warning'}
 };
 $('#baseUf2').onchange=()=>{if($('#baseUf2').files[0])$('#uf2Status').textContent='Selected '+$('#baseUf2').files[0].name+'. Commit the patch before exporting.'};
-render();status('JSON imported and validated.')}catch(err){status('Import failed: '+err.message,true)}e.target.value=''};
-$('#reset').onclick=()=>{if(confirm('Discard current edits and reset?')){state=fresh();active=0;render();status('Reset to defaults.')}};
 render();
 })();
 </script></body></html>
