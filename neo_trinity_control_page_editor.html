@@ -94,7 +94,7 @@ function validateConfig(o){
  if('hardware' in o)fail('hardware','hardware gestures and L/R defaults are fixed by firmware and are not configurable');
  if(!Array.isArray(o.pages)||o.pages.length<1||o.pages.length>16)fail('pages','must contain 1–16 pages (firmware limit)');
  const ids=new Set();
- const flashString=(value,path)=>{if(value.includes('\\0'))fail(path,'must not contain a NUL character');if(new TextEncoder().encode(value).length>127)fail(path,'must be at most 127 UTF-8 bytes for flash storage')};
+ const flashString=(value,path)=>{if(value.includes('\0'))fail(path,'must not contain a NUL character');if(new TextEncoder().encode(value).length>127)fail(path,'must be at most 127 UTF-8 bytes for flash storage')};
  o.pages.forEach((p,i)=>{
   const path=`pages[${i}]`;
   if(!p||typeof p!=='object'||Array.isArray(p))fail(path,'must be an object');
