@@ -94,31 +94,32 @@ function validateConfig(o){
  if('hardware' in o)fail('hardware','hardware gestures and L/R defaults are fixed by firmware and are not configurable');
  if(!Array.isArray(o.pages)||o.pages.length<1||o.pages.length>16)fail('pages','must contain 1–16 pages (firmware limit)');
  const ids=new Set();
+ const flashString=(value,path)=>{if(value.includes('\\0'))fail(path,'must not contain a NUL character');if(new TextEncoder().encode(value).length>127)fail(path,'must be at most 127 UTF-8 bytes for flash storage')};
  o.pages.forEach((p,i)=>{
   const path=`pages[${i}]`;
   if(!p||typeof p!=='object'||Array.isArray(p))fail(path,'must be an object');
-  if(typeof p.id!=='string'||!p.id.trim())fail(path+'.id','must be a non-empty string');
+  if(typeof p.id!=='string'||!p.id.trim())fail(path+'.id','must be a non-empty string');flashString(p.id,path+'.id');
   if(ids.has(p.id))fail(path+'.id','must be unique');ids.add(p.id);
-  if(typeof p.name!=='string'||!p.name.trim()||p.name.length>80)fail(path+'.name','must be 1–80 characters');
-  for(const key of ['alias','comment'])if(typeof p[key]!=='string')fail(path+'.'+key,'must be a string');
+  if(typeof p.name!=='string'||!p.name.trim()||p.name.length>80)fail(path+'.name','must be 1–80 characters');flashString(p.name,path+'.name');
+  for(const key of ['alias','comment']){if(typeof p[key]!=='string')fail(path+'.'+key,'must be a string');flashString(p[key],path+'.'+key)}
   if(typeof p.ledColor!=='string'||!/^#[0-9a-fA-F]{6}$/.test(p.ledColor))fail(path+'.ledColor','must be a six-digit hex color');
   if(!p.knobs||typeof p.knobs!=='object'||Array.isArray(p.knobs))fail(path+'.knobs','must contain six knob objects');
   for(let k=1;k<=6;k++){
    const m=p.knobs[k],mp=`${path}.knobs.${k}`;
    if(!m||typeof m!=='object'||Array.isArray(m))fail(mp,'is required');
-   if(typeof m.alias!=='string'||typeof m.comment!=='string')fail(mp,'alias and comment must be strings');
+   if(typeof m.alias!=='string'||typeof m.comment!=='string')fail(mp,'alias and comment must be strings');flashString(m.alias,mp+'.alias');flashString(m.comment,mp+'.comment');
    if(!Array.isArray(m.parameters)||m.parameters.length>8)fail(mp+'.parameters','must be an array with no more than 8 assignments (firmware limit)');
    m.parameters.forEach((x,j)=>{
     const xp=`${mp}.parameters[${j}]`;
     if(!x||typeof x!=='object'||Array.isArray(x))fail(xp,'must be an object');
     if(typeof x.parameter!=='string'||!x.parameter.trim())fail(xp+'.parameter','must be a non-empty string');
-    if(typeof x.parameterLabel!=='string'||!x.parameterLabel.trim())fail(xp+'.parameterLabel','must be a non-empty string');
+    if(typeof x.parameterLabel!=='string'||!x.parameterLabel.trim())fail(xp+'.parameterLabel','must be a non-empty string');flashString(x.parameterLabel,xp+'.parameterLabel');
     if(!Number.isInteger(x.deviceIndex)||x.deviceIndex<0||x.deviceIndex>=n)fail(xp+'.deviceIndex',`must be an integer from 0 to ${n-1}`);
     if(typeof x.neoChannel!=='string'||! /^[A-F]$/.test(x.neoChannel))fail(xp+'.neoChannel','must be one of A, B, C, D, E, or F');
     if(!Number.isInteger(x.baseCc)||x.baseCc<0||x.baseCc>127)fail(xp+'.baseCc','must be an integer from 0 to 127');
     const pairOffset='BDF'.includes(x.neoChannel)?20:0;
     if(x.baseCc+pairOffset>127)fail(xp+'.baseCc',`channel ${x.neoChannel} adds 20 to the base CC, so the maximum is 107`);
-    if(typeof x.alias!=='string'||typeof x.comment!=='string')fail(xp,'alias and comment must be strings');
+    if(typeof x.alias!=='string'||typeof x.comment!=='string')fail(xp,'alias and comment must be strings');flashString(x.alias,xp+'.alias');flashString(x.comment,xp+'.comment');
    });
   }
  });
