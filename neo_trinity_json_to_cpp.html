@@ -7,7 +7,7 @@
 <main>
 <section class="panel"><h2>1. Load editor JSON</h2><p>Paste JSON or load the exported <code>neo-trinity-control-pages.json</code> file. The converter validates the schema before generating C++.</p><textarea id="source" spellcheck="false" placeholder="Paste schema v4 JSON here…"></textarea><div class="actions"><button id="fileButton">Load JSON file</button><button id="sample">Load default example</button><button id="generate" class="primary">Validate and generate C++</button><input id="file" type="file" accept=".json,application/json" hidden></div><div id="status" class="status"></div></section>
 <section class="panel"><div class="actions" style="justify-content:space-between"><div><h2>2. Generated header</h2><p class="tiny">Save as <code>NeoTrinityGeneratedConfig.hpp</code> in <code>code/src/apps/NeoTrinityController/</code>.</p></div><div class="actions"><button id="copy">Copy C++</button><button id="download" class="primary">Download header</button></div></div><pre id="output">Generated C++ will appear here.</pre></section>
-<section class="panel"><h2>3. Flash configuration block</h2><p>The K2NT v1 binary is written at <code>0x10080000</code> (physical flash offset <code>0x80000</code>). It has a 16-byte header and CRC32-protected payload. The binary is intended to be merged into a Kastle 2 firmware UF2; it is not a standalone firmware image.</p><div class="actions"><button id="binary" class="primary">Generate and download K2NT binary</button></div><div id="binaryStatus" class="status"></div><pre id="binaryInfo">No binary generated.</pre></section>
+<section class="panel"><h2>3. Flash configuration block</h2><p>The K2NT v1 binary is written at <code>0x10080000</code> (physical flash offset <code>0x80000</code>). It has a 16-byte header and CRC32-protected payload. The binary is intended to be merged into a Kastle 2 firmware UF2; it is not a standalone firmware image.</p><div class="actions"><button id="binary" class="primary">Generate and download K2NT binary</button></div><div id="binaryStatus" class="status"></div><pre id="binaryInfo">No binary generated.</pre><hr><h3>Build a complete flashable UF2</h3><p>Choose the matching Neo Trinity Controller firmware UF2 built from this branch. The browser will insert the K2NT block at <code>0x10080000</code>, fill address gaps, renumber UF2 blocks, validate the result, and download one merged UF2.</p><input id="baseUf2" type="file" accept=".uf2,application/octet-stream"><div class="actions"><button id="fullUf2" class="primary">Build complete firmware UF2</button></div><div id="uf2Status" class="status"></div><pre id="uf2Info">No firmware UF2 selected.</pre></section>
 <section class="panel"><h2>4. Firmware integration</h2><p>The firmware loads the K2NT block at startup. If the block is missing, corrupt, or from an unsupported format version, it uses the compiled <code>NeoTrinityGeneratedConfig.hpp</code> fallback. The generated C++ header remains useful for the factory/default configuration. The K2NT block stores base CC values; firmware applies the A–F +20 offset at send time.</p></section>
 </main>
 <script>
@@ -61,6 +61,70 @@ function makeK2nt(o){
  if(out.length>65536)fail('K2NT size','configuration exceeds the reserved 64 KiB flash block');
  return out;
 }
+
+const UF2={family:0xE48BFF56,start0:0x0A324655,start1:0x9E5D5157,end:0x0AB16F30,block:512,payload:256};
+function parseBaseUf2(bytes){
+ if(bytes.length===0||bytes.length%UF2.block)fail('Firmware UF2','file size must be a non-zero multiple of 512 bytes');
+ const blocks=new Map();let family=null,min=Infinity,max=0;
+ for(let off=0;off<bytes.length;off+=UF2.block){
+  const b=bytes.slice(off,off+UF2.block),v=new DataView(b.buffer,b.byteOffset,b.byteLength);
+  if(v.getUint32(0,true)!==UF2.start0||v.getUint32(4,true)!==UF2.start1||v.getUint32(508,true)!==UF2.end)fail('Firmware UF2',`invalid UF2 block at index ${off/512}`);
+  if(v.getUint32(16,true)!==UF2.payload)fail('Firmware UF2',`block ${off/512} does not contain a 256-byte payload`);
+  const flags=v.getUint32(8,true),fam=v.getUint32(28,true),address=v.getUint32(12,true);
+  if(!(flags&0x2000)||fam!==UF2.family)fail('Firmware UF2',`block ${off/512} is not an RP2040 family-ID block`);
+  if(address%256!==0||address<0x10000000||address+256>0x10080000)fail('Firmware UF2',`firmware block address 0x${address.toString(16)} is outside the 512 KiB program region or unaligned`);
+  if(blocks.has(address))fail('Firmware UF2',`duplicate block address 0x${address.toString(16)}`);
+  blocks.set(address,b.slice(32,288));min=Math.min(min,address);max=Math.max(max,address+256);family=fam;
+ }
+ return {blocks,min,max,family};
+}
+function makeUf2Block(address,payload,index,total,family){
+ const b=new Uint8Array(512),v=new DataView(b.buffer);
+ v.setUint32(0,UF2.start0,true);v.setUint32(4,UF2.start1,true);v.setUint32(8,0x2000,true);
+ v.setUint32(12,address,true);v.setUint32(16,256,true);v.setUint32(20,index,true);
+ v.setUint32(24,total,true);v.setUint32(28,family,true);b.set(payload,32);v.setUint32(508,UF2.end,true);return b;
+}
+async function buildCompleteUf2(configBytes,firmwareBytes){
+ const base=parseBaseUf2(firmwareBytes);
+ const paddedLength=Math.ceil(configBytes.length/4096)*4096;
+ if(paddedLength===0||paddedLength>65536)fail('K2NT configuration','padded configuration must fit in the reserved 64 KiB block');
+ const configPadded=new Uint8Array(paddedLength);configPadded.set(configBytes);
+ const all=new Map(base.blocks);
+ for(let off=0;off<paddedLength;off+=256){
+  const address=0x10080000+off;
+  if(all.has(address))fail('UF2 merge',`configuration overlaps firmware at 0x${address.toString(16)}`);
+  all.set(address,configPadded.slice(off,off+256));
+ }
+ const addresses=[...all.keys()].sort((a,b)=>a-b);
+ const final=[];let current=addresses[0];
+ for(const address of addresses){
+  while(current<address){final.push({address:current,payload:new Uint8Array(256)});current+=256}
+  final.push({address,payload:all.get(address)});current=address+256;
+ }
+ const blocks=final.map((x,i)=>makeUf2Block(x.address,x.payload,i,final.length,UF2.family));
+ const blob=new Blob(blocks,{type:'application/octet-stream'});
+ if(blob.size%512!==0)fail('UF2 validation','merged file size is not block aligned');
+ const check=await blob.arrayBuffer(),view=new DataView(check);
+ for(let i=0;i<final.length;i++){
+  const off=i*512;
+  if(view.getUint32(off,true)!==UF2.start0||view.getUint32(off+4,true)!==UF2.start1||
+     view.getUint32(off+20,true)!==i||view.getUint32(off+24,true)!==final.length||
+     view.getUint32(off+508,true)!==UF2.end)fail('UF2 validation',`merged block ${i} failed validation`);
+ }
+ return {blob,blocks:final.length,configBytes:configBytes.length,paddedBytes:paddedLength,firmwareBlocks:base.blocks.size};
+}
+$('#fullUf2').onclick=async()=>{
+ const status=$('#uf2Status'),info=$('#uf2Info'),file=$('#baseUf2').files[0];
+ try{
+  if(!file)fail('Firmware UF2','select the matching controller firmware UF2 first');
+  const o=validate(JSON.parse($('#source').value)),config=makeK2nt(o),firmware=new Uint8Array(await file.arrayBuffer());
+  status.textContent='Building and validating merged UF2…';status.className='status';
+  const result=await buildCompleteUf2(config,firmware);
+  const url=URL.createObjectURL(result.blob),a=document.createElement('a');a.href=url;a.download='kastle2-neo-trinity-controller-configured.uf2';a.click();URL.revokeObjectURL(url);
+  status.textContent='Complete UF2 generated and validated.';
+  info.textContent=`Firmware input: ${file.name}\\nFirmware blocks: ${result.firmwareBlocks}\\nK2NT config: ${result.configBytes.toLocaleString()} bytes\\nSector-padded config: ${result.paddedBytes.toLocaleString()} bytes\\nMerged UF2 blocks: ${result.blocks}\\nConfig address: 0x10080000\\nUF2 family ID: 0xE48BFF56`;
+ }catch(e){status.textContent='UF2 generation failed: '+e.message;status.className='status error'}
+};
 $('#binary').onclick=()=>{try{const o=validate(JSON.parse($('#source').value));const bytes=makeK2nt(o);const blob=new Blob([bytes],{type:'application/octet-stream'}),url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download='neo-trinity.k2nt';a.click();URL.revokeObjectURL(url);$('#binaryStatus').textContent='K2NT v1 generated and downloaded.';$('#binaryInfo').textContent=`File size: ${bytes.length.toLocaleString()} bytes\\nFlash address: 0x10080000\\nPhysical flash offset: 0x80000\\nReserved capacity: 65,536 bytes\\nCRC32: 0x${new DataView(bytes.buffer).getUint32(12,true).toString(16).padStart(8,'0').toUpperCase()}`;}catch(e){$('#binaryStatus').textContent='Binary generation failed: '+e.message;$('#binaryStatus').className='status error'}};
 
 function setStatus(s,bad=false){$('#status').textContent=s;$('#status').className='status'+(bad?' error':'')}
