@@ -16,12 +16,9 @@ constexpr uint8_t kModeValues[] = {21,63,106};
 void NeoTrinityController::Init() {
     active_page_ = 0;
     LoadDefaultConfiguration();
-    voice_mode_ = config_.hardware.voice_mode_startup_enabled;
-    knob_sides_ = config_.hardware.knob_sides;
     for (auto &knob : assignment_last_sent_)
         for (auto &assignment : knob)
-            for (auto &channel : assignment)
-                for (auto &side : channel) side = 255;
+            for (auto &channel : assignment) channel = 255;
     neo_mode_ = NeoMode::LFO;
     lfo_rate_hz_ = 1.0f;
 
@@ -30,11 +27,7 @@ void NeoTrinityController::Init() {
     Kastle2::base.SetFeatureEnabled(Base::Feature::LFO_MOD_MAPPING,false);
     Kastle2::base.GetLfo().SetFrequency(lfo_rate_hz_);
 
-    shift_gesture_used_ = false;
     shift_mode_chord_used_ = false;
-    mode_gesture_used_ = false;
-    for (size_t i = 0; i < neo_trinity::kKnobCount; ++i)
-        shift_pot_baselines_[i] = ReadPot(i);
     mod_initialized_.fill(false);
     mod_active_.fill(false);
     mod_last_change_ms_.fill(0);
@@ -69,8 +62,7 @@ void NeoTrinityController::CyclePage(bool forward) {
             (active_page_ + config_.page_count - 1) % config_.page_count);
     for (auto &knob : assignment_last_sent_)
         for (auto &assignment : knob)
-            for (auto &channel : assignment)
-                for (auto &side : channel) side = 255;
+            for (auto &channel : assignment) channel = 255;
     led_feedback_until_ = to_ms_since_boot(get_absolute_time()) + 220;
 }
 
@@ -78,58 +70,18 @@ void NeoTrinityController::HandleShiftGesture() {
     const bool shift = Kastle2::hw.Pressed(Hardware::Button::SHIFT);
     const bool mode = Kastle2::hw.Pressed(Hardware::Button::MODE);
 
-    if (Kastle2::hw.JustPressed(Hardware::Button::SHIFT)) {
-        shift_gesture_used_ = false;
+    if (Kastle2::hw.JustPressed(Hardware::Button::SHIFT))
         shift_mode_chord_used_ = false;
-        for (size_t i = 0; i < neo_trinity::kKnobCount; ++i)
-            shift_pot_baselines_[i] = ReadPot(i);
-    }
 
-    // SHIFT+MODE advances one page; the chord consumes both button taps.
+    // SHIFT+MODE advances one page; the chord consumes the SHIFT tap.
     if (shift && mode && !shift_mode_chord_used_) {
         shift_mode_chord_used_ = true;
-        shift_gesture_used_ = true;
-        mode_gesture_used_ = true;
         CyclePage(true);
     }
 
-    // While SHIFT is held, each moved knob selects a side from its absolute
-    // position: lower half = LEFT, upper half = RIGHT.
-    if (shift && !shift_mode_chord_used_) {
-        for (size_t i = 0; i < neo_trinity::kKnobCount; ++i) {
-            const uint16_t position = ReadPot(i);
-            if (!PotMoved(position, shift_pot_baselines_[i])) continue;
-            shift_gesture_used_ = true;
-            const neo_trinity::Side selected =
-                position < 2048 ? neo_trinity::Side::LEFT : neo_trinity::Side::RIGHT;
-            if (knob_sides_[i] != selected) {
-                knob_sides_[i] = selected;
-                for (auto &slot : assignment_last_sent_[i])
-                    for (auto &channel : slot)
-                        for (auto &side : channel) side = 255;
-                led_feedback_until_ = to_ms_since_boot(get_absolute_time()) + 180;
-            }
-            shift_pot_baselines_[i] = position;
-        }
-    }
-
     if (Kastle2::hw.JustReleased(Hardware::Button::SHIFT)) {
-        if (!shift_gesture_used_) CyclePage(false);
+        if (!shift_mode_chord_used_) CyclePage(false);
         shift_mode_chord_used_ = false;
-        shift_gesture_used_ = false;
-    }
-
-    if (Kastle2::hw.JustReleased(Hardware::Button::MODE)) {
-        if (!mode_gesture_used_ && !shift) {
-            voice_mode_ = !voice_mode_;
-            // VOICE changes the destination CC pair for MODE_PARAMETER, so
-            // invalidate values as well as the effective routing state.
-            for (auto &knob : assignment_last_sent_)
-                for (auto &assignment : knob)
-                    for (auto &channel : assignment)
-                        for (auto &side : channel) side = 255;
-        }
-        mode_gesture_used_ = false;
     }
 }
 
@@ -170,10 +122,8 @@ void NeoTrinityController::LoadDefaultConfiguration() {
     config_ = ControlConfiguration{};
     config_.patch.device_count = 1;
     config_.patch.first_midi_channel = 1;
-    config_.hardware.voice_mode_startup_enabled = false;
     config_.hardware.modulation_activity_threshold = kModActivityThreshold;
     config_.hardware.modulation_idle_timeout_ms = kModIdleTimeoutMs;
-    config_.hardware.knob_sides.fill(Side::LEFT);
     config_.page_count = 1;
     ControlPage &page = config_.pages[0];
     page.id = "default";
@@ -205,42 +155,26 @@ uint8_t NeoTrinityController::ResolveAssignmentValue(
 void NeoTrinityController::SendAssignment(
     size_t knob_index, size_t assignment_index,
     const neo_trinity::ParameterAssignment &assignment,
-    uint8_t value, bool force_both_sides) {
+    uint8_t value) {
     using namespace neo_trinity;
     if (knob_index >= kKnobCount || assignment_index >= kMaxAssignmentsPerKnob ||
         !IsValidAssignment(config_.patch, assignment)) return;
+
     const uint8_t channel = ResolveMidiChannel(config_.patch, assignment);
-    const bool both = force_both_sides || voice_mode_;
-    uint8_t left_cc = assignment.base_cc;
-    uint8_t right_cc = static_cast<uint8_t>(assignment.base_cc + kRightSideCcOffset);
-    uint8_t left_value = value;
-    uint8_t right_value = value;
+    uint8_t base_cc = assignment.base_cc;
     if (assignment.kind == ParameterKind::MODE_PARAMETER) {
         switch (neo_mode_) {
-        case NeoMode::LFO: left_cc = 12; right_cc = 32; break;
-        case NeoMode::ENV: left_cc = 15; right_cc = 35; break;
-        case NeoMode::CV: left_cc = 18; right_cc = 38; break;
-        }
-        if (both) { left_cc = 18; right_cc = 35; }
-    } else if (assignment.kind == ParameterKind::MODE_SELECT) {
-        left_cc = 3;
-        right_cc = 23;
-        if (both) {
-            left_value = kModeValues[static_cast<uint8_t>(NeoMode::CV)];
-            right_value = kModeValues[static_cast<uint8_t>(NeoMode::ENV)];
+        case NeoMode::LFO: base_cc = 12; break;
+        case NeoMode::ENV: base_cc = 15; break;
+        case NeoMode::CV: base_cc = 18; break;
         }
     }
-    const uint8_t first_side = both ? 0 :
-        (knob_sides_[knob_index] == Side::RIGHT ? 1 : 0);
-    const uint8_t last_side = both ? 1 : first_side;
-    for (uint8_t side = first_side; side <= last_side; ++side) {
-        const uint8_t cc = side == 0 ? left_cc : right_cc;
-        const uint8_t send_value = side == 0 ? left_value : right_value;
-        uint8_t &cached = assignment_last_sent_[knob_index][assignment_index][channel][side];
-        if (cached == send_value) continue;
-        midi::Message msg(midi::Message::Type::CONTROL_CHANGE, channel, cc, send_value);
-        if (Kastle2::midi.Send(&msg)) cached = send_value;
-    }
+    const uint8_t cc = static_cast<uint8_t>(base_cc +
+        ((assignment.neo_channel % 2) ? kAlternateNeoChannelCcOffset : 0));
+    uint8_t &cached = assignment_last_sent_[knob_index][assignment_index][channel];
+    if (cached == value) return;
+    midi::Message msg(midi::Message::Type::CONTROL_CHANGE, channel, cc, value);
+    if (Kastle2::midi.Send(&msg)) cached = value;
 }
 
 void NeoTrinityController::DispatchMacro(size_t knob_index, uint8_t value) {
@@ -256,23 +190,21 @@ void NeoTrinityController::DispatchMacro(size_t knob_index, uint8_t value) {
 
 
 void NeoTrinityController::UpdateDirectControls() {
-    if (!voice_mode_ && !Kastle2::hw.Pressed(Hardware::Button::MODE)) {
+    {
         const uint16_t p1 = ReadPot(0);
         const uint8_t band = static_cast<uint8_t>(std::min<uint16_t>((static_cast<uint32_t>(p1) * 3u) / 4096u, 2));
         if (static_cast<uint8_t>(neo_mode_) != band) {
             neo_mode_ = static_cast<NeoMode>(band);
             for (auto &knob : assignment_last_sent_)
                 for (auto &assignment : knob)
-                    for (auto &channel : assignment)
-                        for (auto &side : channel) side = 255;
+                    for (auto &channel : assignment) channel = 255;
         }
     }
     // Each physical patchbay input modulates the macro at the same index.
     // Apply modulation before dispatch so every assignment in a macro receives
     // the same effective value.
     DispatchMacro(1, ToCcValue(ApplyAttenuverter(1, ReadPot(1))));
-    if (!Kastle2::hw.Pressed(Hardware::Button::MODE))
-        DispatchMacro(2, ToCcValue(ApplyAttenuverter(2, ReadPot(2))));
+    DispatchMacro(2, ToCcValue(ApplyAttenuverter(2, ReadPot(2))));
     DispatchMacro(3, ToCcValue(ApplyAttenuverter(3, ReadPot(3))));
     DispatchMacro(4, ToCcValue(ApplyAttenuverter(4, ReadPot(4))));
     DispatchMacro(5, ToCcValue(ApplyAttenuverter(5, ReadPot(5))));
@@ -289,10 +221,8 @@ void NeoTrinityController::UpdateLeds() {
     const uint32_t now=to_ms_since_boot(get_absolute_time());
     if(now<led_feedback_until_) {
         Kastle2::hw.SetLed(Hardware::Led::LED_1,255,255,255);
-    } else if (voice_mode_) {
-        Kastle2::hw.SetLed(Hardware::Led::LED_1,255,255,255);
     } else {
-        Kastle2::hw.SetLed(Hardware::Led::LED_1,255,0,0);
+        Kastle2::hw.SetLed(Hardware::Led::LED_1,0,0,0);
     }
     if (active_page_ < config_.page_count) {
         const auto &color = config_.pages[active_page_].led2_color;
