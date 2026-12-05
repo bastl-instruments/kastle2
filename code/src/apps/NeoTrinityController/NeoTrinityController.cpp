@@ -120,6 +120,7 @@ uint16_t NeoTrinityController::ApplyAttenuverter(size_t input,uint16_t knob_valu
 
 void NeoTrinityController::LoadDefaultConfiguration() {
     config_ = neo_trinity::MakeGeneratedConfiguration();
+}
 
 uint8_t NeoTrinityController::ResolveAssignmentValue(
     const neo_trinity::ParameterAssignment &assignment, uint8_t value) const {
