@@ -46,7 +46,7 @@ function collect(){
 }
 function destOptions(v){return Array.from({length:+$('#devices').value},(_,i)=>`<option ${+v===i?'selected':''} value="${i}">Device ${i+1}</option>`).join('')}
 function neoChannelOptions(v){return 'ABCDEF'.split('').map(ch=>`<option value="${ch}" ${v===ch?'selected':''}>${ch}</option>`).join('')}
-function resolveOutput(x){let first=+$('#first').value||1,d=+x.deviceIndex||0,n='ABCDEF'.indexOf(x.neoChannel||'A'),midi=first+d*3+Math.floor(n/2),cc=(+x.baseCc||0)+(n%2)*20;return{midi,cc}}
+function resolveOutput(x){let first=+$('#first').value||1,d=+x.deviceIndex||0,n='ABCDEF'.indexOf(x.neoChannel||'A'),midi=first+d*3+Math.floor(n/2),offset=(n%2)*20,cc=x.parameter==='mode_parameter'?`12/15/18${offset?' + 20':''}`:(+x.baseCc||0)+offset;return{midi,cc}}
 function allocationText(){let first=+$('#first').value||1;return Array.from({length:+$('#devices').value},(_,d)=>{let f=first+d*3;return `Device ${d+1}: A/B → MIDI ${f}, C/D → MIDI ${f+1}, E/F → MIDI ${f+2} (odd letters use CC +20)`}).join(' · ')}
 function render(){
  $('#devices').value=state.patch.neoTrinityDevices;
@@ -62,7 +62,7 @@ function paramHtml(x,j){let r=resolveOutput(x);return`<div class="param" data-in
 <div class="c6"><label>Parameter — type to search or enter custom</label><input class="pn" list="catalog" value="${esc(x.parameterLabel||x.parameter)}" placeholder="Search parameter catalog"></div>
 <div class="c3"><label>Neo Trinity device</label><select class="dest">${destOptions(x.deviceIndex)}</select></div>
 <div class="c3"><label>Neo Trinity channel</label><select class="neochan">${neoChannelOptions(x.neoChannel||'A')}</select></div>
-<div class="c3"><label>Base CC (0–127)</label><input class="cc" type="number" min="0" max="127" value="${+x.baseCc||0}"></div>
+<div class="c3"><label>${x.parameter==='mode_parameter'?'Stored CC (mode parameter is dynamic)':'Base CC (0–127)'}</label><input class="cc" type="number" min="0" max="127" value="${+x.baseCc||0}" ${x.parameter==='mode_parameter'?'disabled title="Firmware selects CC 12, 15, or 18 from the active mode"':''}></div>
 <div class="c9"><label>Resolved MIDI output</label><div class="tiny resolved">MIDI channel ${r.midi} · CC ${r.cc}</div></div>
 <div class="c9"><label>Parameter alias</label><input class="alias" value="${esc(x.alias)}" placeholder="e.g. Filter cutoff"></div>
 <div class="c12"><label>Parameter comment</label><textarea class="comment" placeholder="Optional assignment notes">${esc(x.comment)}</textarea></div></div><p class="tiny">A/C/E use the base CC; B/D/F use base CC + 20. Every assignment receives the same normalized macro value.</p></div>`}
