@@ -3,6 +3,7 @@
  * Copyright (c) 2026
  */
 #include "NeoTrinityController.hpp"
+#include "NeoTrinityGeneratedConfig.hpp"
 #include <algorithm>
 #include "pico/stdlib.h"
 #include "common/core/Kastle2.hpp"
@@ -118,32 +119,7 @@ uint16_t NeoTrinityController::ApplyAttenuverter(size_t input,uint16_t knob_valu
 
 
 void NeoTrinityController::LoadDefaultConfiguration() {
-    using namespace neo_trinity;
-    config_ = ControlConfiguration{};
-    config_.patch.device_count = 1;
-    config_.patch.first_midi_channel = 1;
-    config_.hardware.modulation_activity_threshold = kModActivityThreshold;
-    config_.hardware.modulation_idle_timeout_ms = kModIdleTimeoutMs;
-    config_.page_count = 1;
-    ControlPage &page = config_.pages[0];
-    page.id = "default";
-    page.name = "Default";
-    page.alias = "Default";
-    page.led2_color = {48, 112, 196};
-    const auto set = [&page](uint8_t knob, const char *alias,
-                             ParameterKind kind, uint8_t cc, const char *label) {
-        KnobMacro &macro = page.knobs[knob];
-        macro.alias = alias;
-        macro.assignment_count = 1;
-        macro.assignments[0] = {kind, 0, 0, cc, label, "", ""};
-    };
-    set(0, "Mode selection", ParameterKind::MODE_SELECT, 3, "Mode selection");
-    set(1, "Mute", ParameterKind::MUTE, 4, "Mute");
-    set(2, "Mode-specific parameter", ParameterKind::MODE_PARAMETER, 12, "Mode-specific parameter");
-    set(3, "Bipolar", ParameterKind::BIPOLAR, 5, "Bipolar");
-    set(4, "Rate", ParameterKind::RATE, 2, "Rate");
-    set(5, "Attenuversion", ParameterKind::ATTENUVERSION, 7, "Attenuversion");
-}
+    config_ = neo_trinity::MakeGeneratedConfiguration();
 
 uint8_t NeoTrinityController::ResolveAssignmentValue(
     const neo_trinity::ParameterAssignment &assignment, uint8_t value) const {
