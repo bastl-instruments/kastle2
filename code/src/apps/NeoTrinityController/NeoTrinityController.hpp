@@ -78,7 +78,7 @@ private:
     void LoadDefaultConfiguration();
     void DispatchMacro(size_t knob_index, uint8_t value);
     void ApplyPageSettings();
-    void SendCc(uint8_t channel, uint8_t cc, uint8_t value);
+    bool SendCc(uint8_t channel, uint8_t cc, uint8_t value);
     void SendAssignment(size_t knob_index, size_t assignment_index,
                         const neo_trinity::ParameterAssignment &assignment,
                         uint8_t value);
