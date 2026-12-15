@@ -1,6 +1,6 @@
 /*
  * Neo Trinity Controller flash configuration reader.
- * K2NT v1 is a little-endian, length-prefixed format stored at the start of
+ * K2NT v1/v2 is a little-endian, length-prefixed format stored at the start of
  * Kastle 2 USER_DATA. All strings are NUL-terminated in flash and referenced
  * directly through the RP2040 XIP mapping; no string-pool RAM is required.
  */
