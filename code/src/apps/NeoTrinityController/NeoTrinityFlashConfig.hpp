@@ -85,7 +85,7 @@ inline bool ReadAssignment(Reader &reader, const PatchSettings &patch,
                            ParameterAssignment &assignment) {
     uint8_t kind;
     if (!reader.U8(kind) ||
-        kind > static_cast<uint8_t>(ParameterKind::CV_QUANTIZER_SCALE) ||
+        kind > static_cast<uint8_t>(ParameterKind::TRIG_GENERATOR_VALUE) ||
         !reader.U8(assignment.device_index) ||
         !reader.U8(assignment.neo_channel) ||
         !reader.U8(assignment.base_cc) ||
