@@ -18,7 +18,7 @@ namespace kastle2::neo_trinity {
 constexpr uintptr_t kFlashConfigAddress = USER_DATA_SECTION_BEGIN;
 constexpr size_t kFlashConfigReservedBytes = 64u * 1024u;
 constexpr size_t kFlashConfigHeaderBytes = 16u;
-constexpr uint16_t kFlashConfigFormatVersion = 1;
+constexpr uint16_t kFlashConfigFormatVersion = 2;
 constexpr uint8_t kMaxFlashStringBytes = 127;
 
 namespace flash_detail {
