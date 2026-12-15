@@ -1,6 +1,6 @@
 #pragma once
 
-// Generated from Neo Trinity Control Page Editor schema v4. Do not edit by hand.
+// Generated from Neo Trinity Control Page Editor schema v5. Do not edit by hand.
 #include "NeoTrinityConfig.hpp"
 
 namespace kastle2::neo_trinity {
