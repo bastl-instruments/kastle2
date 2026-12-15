@@ -56,6 +56,8 @@ private:
     // Cache by physical knob, assignment slot and MIDI channel.
     uint8_t assignment_last_sent_[neo_trinity::kKnobCount]
                                  [neo_trinity::kMaxAssignmentsPerKnob][16]{};
+    uint8_t assignment_last_cc_[neo_trinity::kKnobCount]
+                                [neo_trinity::kMaxAssignmentsPerKnob][16]{};
     NeoMode neo_mode_ = NeoMode::LFO;
     float lfo_rate_hz_ = 1.0f;
     bool shift_mode_chord_used_ = false;
@@ -75,6 +77,8 @@ private:
     void UpdateDirectControls();
     void LoadDefaultConfiguration();
     void DispatchMacro(size_t knob_index, uint8_t value);
+    void ApplyPageSettings();
+    void SendCc(uint8_t channel, uint8_t cc, uint8_t value);
     void SendAssignment(size_t knob_index, size_t assignment_index,
                         const neo_trinity::ParameterAssignment &assignment,
                         uint8_t value);
