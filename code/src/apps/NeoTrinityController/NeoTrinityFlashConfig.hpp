@@ -96,7 +96,7 @@ inline bool ReadAssignment(Reader &reader, const PatchSettings &patch,
     return IsValidAssignment(patch, assignment);
 }
 
-inline bool ReadConfiguration(Reader &reader, ControlConfiguration &config) {
+inline bool ReadConfiguration(Reader &reader, ControlConfiguration &config, uint16_t format_version) {
     uint8_t reserved;
     if (!reader.U8(config.patch.device_count) ||
         !reader.U8(config.patch.first_midi_channel) ||
@@ -121,7 +121,6 @@ inline bool ReadConfiguration(Reader &reader, ControlConfiguration &config) {
             !reader.U8(page.led2_color.green) ||
             !reader.U8(page.led2_color.blue)) return false;
         if (page.id[0] == '\0' || page.name[0] == '\0') return false;
-        if (!IsValidLedColor(page.led2_color)) return false;
 
         for (uint8_t k = 0; k < kKnobCount; ++k) {
             KnobMacro &macro = page.knobs[k];
@@ -131,6 +130,20 @@ inline bool ReadConfiguration(Reader &reader, ControlConfiguration &config) {
             for (uint8_t a = 0; a < macro.assignment_count; ++a)
                 if (!ReadAssignment(reader, config.patch, macro.assignments[a]))
                     return false;
+        }
+        if (format_version >= 2) {
+            const uint8_t channel_count = static_cast<uint8_t>(
+                config.patch.device_count * kChannelsPerDevice * 2);
+            for (uint8_t d = 0; d < channel_count; ++d) {
+                auto &settings = page.channel_settings[d];
+                uint8_t send_mode;
+                if (!reader.U8(send_mode) || send_mode > 1 ||
+                    !reader.U8(settings.mode) || settings.mode > 2 ||
+                    !reader.U8(settings.rate) || settings.rate > 127 ||
+                    !reader.U8(settings.mode_parameter) || settings.mode_parameter > 127)
+                    return false;
+                settings.send_mode = send_mode != 0;
+            }
         }
     }
     return reader.finished();
@@ -160,7 +173,7 @@ inline FlashConfigStatus LoadFlashConfiguration(ControlConfiguration &destinatio
     uint32_t payload_size, expected_crc;
     if (!header.U16(version) || !header.U16(header_size) ||
         !header.U32(payload_size) || !header.U32(expected_crc) ||
-        version != kFlashConfigFormatVersion ||
+        (version != 1 && version != kFlashConfigFormatVersion) ||
         header_size != kFlashConfigHeaderBytes ||
         payload_size == 0 ||
         payload_size > kFlashConfigReservedBytes - kFlashConfigHeaderBytes)
@@ -175,7 +188,7 @@ inline FlashConfigStatus LoadFlashConfiguration(ControlConfiguration &destinatio
     static ControlConfiguration parsed;
     new (&parsed) ControlConfiguration{};
     flash_detail::Reader reader(payload, payload_size);
-    if (!flash_detail::ReadConfiguration(reader, parsed)) return FlashConfigStatus::INVALID_PAYLOAD;
+    if (!flash_detail::ReadConfiguration(reader, parsed, version)) return FlashConfigStatus::INVALID_PAYLOAD;
     destination = parsed;
     return FlashConfigStatus::LOADED;
 }
