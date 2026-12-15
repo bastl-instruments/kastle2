@@ -22,6 +22,9 @@ void NeoTrinityController::Init() {
     for (auto &knob : assignment_last_sent_)
         for (auto &assignment : knob)
             for (auto &channel : assignment) channel = 255;
+    for (auto &knob : assignment_last_cc_)
+        for (auto &assignment : knob)
+            for (auto &channel : assignment) channel = 255;
     neo_mode_ = NeoMode::LFO;
     lfo_rate_hz_ = 1.0f;
 
@@ -35,6 +38,7 @@ void NeoTrinityController::Init() {
     mod_active_.fill(false);
     mod_last_change_ms_.fill(0);
     led_feedback_until_ = 0;
+    ApplyPageSettings();
     DispatchMacro(0, kModeValues[static_cast<uint8_t>(neo_mode_)]);
 }
 void NeoTrinityController::DeInit() {}
@@ -43,6 +47,11 @@ FASTCODE void NeoTrinityController::AudioLoop(q15_t *input,q15_t *output,size_t 
     for(size_t i=0;i<size*2;++i) output[i]=input[i];
 }
 void NeoTrinityController::MidiCallback(midi::Message *msg) { (void)msg; }
+
+void NeoTrinityController::SendCc(uint8_t channel, uint8_t cc, uint8_t value) {
+    midi::Message msg(midi::Message::Type::CONTROL_CHANGE, channel, cc, value);
+    Kastle2::midi.Send(&msg);
+}
 
 uint16_t NeoTrinityController::ReadPot(size_t index) const {
     if(index>=kPotInputs.size()) return 0;
@@ -66,6 +75,10 @@ void NeoTrinityController::CyclePage(bool forward) {
     for (auto &knob : assignment_last_sent_)
         for (auto &assignment : knob)
             for (auto &channel : assignment) channel = 255;
+    for (auto &knob : assignment_last_cc_)
+        for (auto &assignment : knob)
+            for (auto &channel : assignment) channel = 255;
+    ApplyPageSettings();
     led_feedback_until_ = to_ms_since_boot(get_absolute_time()) + 220;
 }
 
@@ -146,20 +159,55 @@ void NeoTrinityController::SendAssignment(
         !IsValidAssignment(config_.patch, assignment)) return;
 
     const uint8_t channel = ResolveMidiChannel(config_.patch, assignment);
+    const size_t settings_index =
+        static_cast<size_t>(assignment.device_index) * kChannelsPerDevice * 2 +
+        assignment.neo_channel;
+    auto &channel_settings = config_.pages[active_page_].channel_settings[settings_index];
     uint8_t base_cc = assignment.base_cc;
     if (assignment.kind == ParameterKind::MODE_PARAMETER) {
-        switch (neo_mode_) {
-        case NeoMode::LFO: base_cc = 12; break;
-        case NeoMode::ENV: base_cc = 15; break;
-        case NeoMode::CV: base_cc = 18; break;
-        }
+        base_cc = channel_settings.mode == 0 ? 12 :
+                  channel_settings.mode == 1 ? 15 : 18;
+    } else if (assignment.kind == ParameterKind::TRIG_GENERATOR_MODE_SELECT) {
+        base_cc = 10;
+    } else if (assignment.kind == ParameterKind::TRIG_GENERATOR_VALUE) {
+        base_cc = 11;
     }
     const uint8_t cc = static_cast<uint8_t>(base_cc +
         ((assignment.neo_channel % 2) ? kAlternateNeoChannelCcOffset : 0));
     uint8_t &cached = assignment_last_sent_[knob_index][assignment_index][channel];
-    if (cached == value) return;
-    midi::Message msg(midi::Message::Type::CONTROL_CHANGE, channel, cc, value);
-    if (Kastle2::midi.Send(&msg)) cached = value;
+    uint8_t &cached_cc = assignment_last_cc_[knob_index][assignment_index][channel];
+    if (cached == value && cached_cc == cc) return;
+    SendCc(channel, cc, value);
+    cached = value;
+    cached_cc = cc;
+    if (assignment.kind == ParameterKind::MODE_SELECT)
+        channel_settings.mode = static_cast<uint8_t>(neo_mode_);
+}
+
+void NeoTrinityController::ApplyPageSettings() {
+    using namespace neo_trinity;
+    if (active_page_ >= config_.page_count) return;
+    const ControlPage &page = config_.pages[active_page_];
+    for (uint8_t device = 0; device < config_.patch.device_count; ++device) {
+        for (uint8_t neo_channel = 0; neo_channel < kChannelsPerDevice * 2; ++neo_channel) {
+            const auto &settings = page.channel_settings[
+                static_cast<size_t>(device) * kChannelsPerDevice * 2 + neo_channel];
+            const uint8_t pair = neo_channel % 2;
+            const uint8_t midi_channel = static_cast<uint8_t>(
+                (config_.patch.first_midi_channel - 1) +
+                device * kChannelsPerDevice + neo_channel / 2);
+            const uint8_t offset = pair ? kAlternateNeoChannelCcOffset : 0;
+            if (settings.send_mode)
+                SendCc(midi_channel, static_cast<uint8_t>(3 + offset),
+                       kModeValues[settings.mode]);
+            const uint8_t mode_cc = settings.mode == 0 ? 12 :
+                                    settings.mode == 1 ? 15 : 18;
+            SendCc(midi_channel, static_cast<uint8_t>(mode_cc + offset),
+                   settings.mode_parameter);
+            SendCc(midi_channel, static_cast<uint8_t>(pair ? 22 : 2),
+                   settings.rate);
+        }
+    }
 }
 
 void NeoTrinityController::DispatchMacro(size_t knob_index, uint8_t value) {
