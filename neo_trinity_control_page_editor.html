@@ -12,10 +12,11 @@
 </div></section>
 <section class="panel"><div class="row"><div><h2>2. Control pages</h2><p>Each page contains six knob macros and an LED 2 color.</p></div><div class="actions"><button id="new">New default page</button><button id="duplicate">Duplicate page</button></div></div>
 <div id="tabs" class="tabs"></div><div class="grid">
-<div class="s4"><label>Page name</label><input id="pname"></div><div class="s4"><label>Page alias</label><input id="palias" placeholder="Short description"></div><div class="s2"><label>LED 2 color (preset)</label><select id="color"></select></div><div class="s2"><label>&nbsp;</label><button id="delete" class="danger" style="width:100%">Delete page</button></div>
+<div class="s4"><label>Page name</label><input id="pname"></div><div class="s4"><label>Page alias</label><input id="palias" placeholder="Short description"></div><div class="s2"><label>LED 2 color (RGB)</label><input id="color" type="color" value="#3978c5"></div><div class="s2"><label>&nbsp;</label><button id="delete" class="danger" style="width:100%">Delete page</button></div>
 <div class="s12"><label>Page comment</label><textarea id="pcomment"></textarea></div></div></section>
-<section class="panel"><h2>3. Knob macros</h2><p>Every parameter in a macro receives the same normalized knob value. Each assignment selects a device and Neo Trinity channel (A–F); the editor derives its MIDI channel and CC offset.</p><div id="knobs" class="knobs"></div></section>
-<section class="panel"><h2>4. Commit patch and export</h2><p>Commit captures the current validated editor state locally. Any later edit invalidates that commit until you commit again. The committed patch is the exact configuration embedded in the firmware.</p><div class="actions"><button id="commit" class="primary">Commit configuration</button><button id="export" disabled>Export committed JSON</button><button id="copy" disabled>Copy committed JSON</button><button id="import">Import patch JSON</button><button id="reset">Reset editor</button><input id="file" type="file" accept=".json,application/json" hidden></div><div id="status" class="status"></div><div id="commitStatus" class="tiny warning">No committed configuration. Commit the patch to enable firmware export.</div><hr><h3>Firmware export</h3><p>Download the matching <code>neo-trinity-controller-uf2</code> artifact from the <a href="https://github.com/ciwat/kastle2/actions/workflows/neo-trinity-controller.yml?query=branch%3Afeature%2Fneo-trinity-controller-v2" target="_blank" rel="noopener">firmware build workflow</a>. You can select either the downloaded artifact ZIP or the extracted UF2; the browser extracts and validates the UF2 automatically. The browser embeds the committed configuration at flash address <code>0x10080000</code>, pads it to 4 KiB sectors, merges UF2 blocks, and validates the result.</p><div class="grid" style="margin-top:10px"><div class="s12"><label>Base controller firmware (.uf2)</label><input id="baseUf2" type="file" accept=".uf2,.zip,application/zip,application/octet-stream"></div></div><div class="actions"><button id="buildUf2" class="primary" disabled>Generate configured firmware UF2</button></div><div id="uf2Status" class="status"></div><pre id="uf2Info" class="preview">No firmware generated.</pre><details><summary>Committed JSON preview</summary><pre id="json" class="preview"></pre></details></section>
+<section class="panel"><h2>3. Page channel settings</h2><p>These values are sent when a page is selected. Disable “Send mode” to leave a channel's current mode unchanged; the configured mode still determines which mode-specific CC is used.</p><div id="channelSettings" class="grid"></div></section>
+<section class="panel"><h2>4. Knob macros</h2><p>Every parameter in a macro receives the same normalized knob value. Each assignment selects a device and Neo Trinity channel (A–F); the editor derives its MIDI channel and CC offset.</p><div id="knobs" class="knobs"></div></section>
+<section class="panel"><h2>5. Commit patch and export</h2><p>Commit captures the current validated editor state locally. Any later edit invalidates that commit until you commit again. The committed patch is the exact configuration embedded in the firmware.</p><div class="actions"><button id="commit" class="primary">Commit configuration</button><button id="export" disabled>Export committed JSON</button><button id="copy" disabled>Copy committed JSON</button><button id="import">Import patch JSON</button><button id="reset">Reset editor</button><input id="file" type="file" accept=".json,application/json" hidden></div><div id="status" class="status"></div><div id="commitStatus" class="tiny warning">No committed configuration. Commit the patch to enable firmware export.</div><hr><h3>Firmware export</h3><p>Download the matching <code>neo-trinity-controller-uf2</code> artifact from the <a href="https://github.com/ciwat/kastle2/actions/workflows/neo-trinity-controller.yml?query=branch%3Afeature%2Fneo-trinity-controller-v2" target="_blank" rel="noopener">firmware build workflow</a>. You can select either the downloaded artifact ZIP or the extracted UF2; the browser extracts and validates the UF2 automatically. The browser embeds the committed configuration at flash address <code>0x10080000</code>, pads it to 4 KiB sectors, merges UF2 blocks, and validates the result.</p><div class="grid" style="margin-top:10px"><div class="s12"><label>Base controller firmware (.uf2)</label><input id="baseUf2" type="file" accept=".uf2,.zip,application/zip,application/octet-stream"></div></div><div class="actions"><button id="buildUf2" class="primary" disabled>Generate configured firmware UF2</button></div><div id="uf2Status" class="status"></div><pre id="uf2Info" class="preview">No firmware generated.</pre><details><summary>Committed JSON preview</summary><pre id="json" class="preview"></pre></details></section>
 </main>
 <datalist id="catalog"></datalist>
 <script>
@@ -23,20 +24,20 @@
 'use strict';
 const $=(s,r=document)=>r.querySelector(s),$$=(s,r=document)=>[...r.querySelectorAll(s)];
 const catalog=[
-['mode_select','Mode select',3],['mute','Mute',4],['mode_parameter','Mode-specific parameter',12],['bipolar','Bipolar',5],['rate','Rate',2],['attenuversion','Attenuversion',7],['lfo_shape','LFO shape',12],['env_shape','Envelope shape',15],['cv_quantizer_scale','CV quantizer scale',18]
+['mode_select','Mode select',3],['mute','Mute',4],['mode_parameter','Mode-specific parameter',12],['bipolar','Bipolar',5],['rate','Rate',2],['attenuversion','Attenuversion',7],['lfo_shape','LFO shape',12],['env_shape','Envelope shape',15],['cv_quantizer_scale','CV quantizer scale',18],['trig_generator_mode_select','Trig generator mode select',10],['trig_generator_value','Trig generator value',11]
 ];
 const defaults=[['mode_select','Mode selection'],['mute','Mute'],['mode_parameter','Mode-specific parameter'],['bipolar','Bipolar'],['rate','Rate'],['attenuversion','Attenuversion']];
 const colors=[['Blue','#3978c5'],['Purple','#8b5cc7'],['Teal','#18a2b8'],['Orange','#d97732'],['Pink','#d65a91'],['Green','#5d9b65'],['Amber','#c18b36'],['Slate','#65758b']];
 const colorValues=colors.map(([,hex])=>hex);
-const colorOptions=()=>colors.map(([name,hex])=>`<option value="${hex}">${name} (${hex})</option>`).join('');
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const id=()=>`page-${Math.random().toString(36).slice(2,9)}`;
 let active=0;
 let committedConfig=null;
 let committedJson='';
 const mkParam=(key,d=0)=>{let p=catalog.find(x=>x[0]===key)||['custom_parameter',key,0];return{parameter:p[0],parameterLabel:p[1],deviceIndex:d,neoChannel:'A',baseCc:p[2],alias:'',comment:''}};
-const mkPage=(name='Default',color=colors[0][1])=>{let knobs={};defaults.forEach(([k,a],i)=>knobs[i+1]={alias:a,comment:'',parameters:[mkParam(k)]});return{id:id(),name,alias:'',comment:'',ledColor:color,knobs}};
-const fresh=()=>({schemaVersion:4,patch:{neoTrinityDevices:5,firstMidiChannel:1,channelsPerDevice:3},pages:[mkPage()]});
+const defaultChannelSettings=n=>Array.from({length:n*6},()=>({sendMode:true,mode:0,rate:64,modeValue:64}));
+const mkPage=(name='Default',color=colors[0][1],devices=5)=>{let knobs={};defaults.forEach(([k,a],i)=>knobs[i+1]={alias:a,comment:'',parameters:[mkParam(k)]});return{id:id(),name,alias:'',comment:'',ledColor:color,knobs,channelSettings:defaultChannelSettings(devices)}};
+const fresh=()=>({schemaVersion:5,patch:{neoTrinityDevices:5,firstMidiChannel:1,channelsPerDevice:3},pages:[mkPage()]});
 let state=fresh();
 function status(s,w=false){$('#status').textContent=s;$('#status').className='status'+(w?' warning':'')}
 function markDirty(){if(committedConfig){$('#commitStatus').textContent='Edits since last commit — commit again before exporting.';$('#commitStatus').className='tiny warning'}else{$('#commitStatus').textContent='No committed configuration. Commit the patch to enable firmware export.';$('#commitStatus').className='tiny warning'}$('#export').disabled=true;$('#copy').disabled=true;$('#buildUf2').disabled=true}
@@ -47,28 +48,29 @@ function collect(){
   m.parameters=$$('.param',card).map(el=>{let text=$('.pn',el).value.trim(),preset=catalog.find(x=>x[1].toLowerCase()===text.toLowerCase()||x[0]===text);return{parameter:preset?.[0]||text||'custom_parameter',parameterLabel:preset?.[1]||text,deviceIndex:+$('.dest',el).value,neoChannel:$('.neochan',el).value,baseCc:+$('.cc',el).value,alias:$('.alias',el).value,comment:$('.comment',el).value}});
  });
  page.name=$('#pname').value;page.alias=$('#palias').value;page.comment=$('#pcomment').value;page.ledColor=$('#color').value;
+ page.channelSettings=$('#channelSettings .channel-setting').map(el=>({sendMode:$('.sendMode',el).checked,mode:+$('.channelMode',el).value,modeValue:+$('.modeValue',el).value,rate:+$('.channelRate',el).value}));
  state.patch.neoTrinityDevices=+$('#devices').value;state.patch.firstMidiChannel=+$('#first').value;
 }
 function destOptions(v){return Array.from({length:+$('#devices').value},(_,i)=>`<option ${+v===i?'selected':''} value="${i}">Device ${i+1}</option>`).join('')}
 function neoChannelOptions(v){return 'ABCDEF'.split('').map(ch=>`<option value="${ch}" ${v===ch?'selected':''}>${ch}</option>`).join('')}
-function resolveOutput(x){let first=+$('#first').value||1,d=+x.deviceIndex||0,n='ABCDEF'.indexOf(x.neoChannel||'A'),midi=first+d*3+Math.floor(n/2),offset=(n%2)*20,cc=x.parameter==='mode_parameter'?`12/15/18${offset?' + 20':''}`:(+x.baseCc||0)+offset;return{midi,cc}}
+function resolveOutput(x){let first=+$('#first').value||1,d=+x.deviceIndex||0,n='ABCDEF'.indexOf(x.neoChannel||'A'),midi=first+d*3+Math.floor(n/2),offset=(n%2)*20,mode=state.pages[active]?.channelSettings?.[d*6+n]?.mode??0,base=x.parameter==='mode_parameter'?[12,15,18][mode]:(+x.baseCc||0);return{midi,cc:base+offset}}
 function allocationText(){let first=+$('#first').value||1;return Array.from({length:+$('#devices').value},(_,d)=>{let f=first+d*3;return `Device ${d+1}: A/B → MIDI ${f}, C/D → MIDI ${f+1}, E/F → MIDI ${f+2} (odd letters use CC +20)`}).join(' · ')}
 function render(){
  $('#devices').value=state.patch.neoTrinityDevices;
- $('#color').innerHTML=colorOptions();
  const maxFirst=17-state.patch.neoTrinityDevices*3;$('#first').innerHTML=Array.from({length:maxFirst},(_,i)=>`<option value="${i+1}">${i+1}</option>`).join('');$('#first').value=state.patch.firstMidiChannel;
  $('#channels').textContent=allocationText();
  $('#tabs').innerHTML=state.pages.map((p,i)=>`<button class="tab ${i===active?'active':''}" data-page="${i}"><i class="swatch" style="background:${p.ledColor}"></i>${esc(p.name||'Untitled')}</button>`).join('');
  let p=state.pages[active];$('#pname').value=p.name;$('#palias').value=p.alias;$('#pcomment').value=p.comment;$('#color').value=p.ledColor;$('#delete').disabled=state.pages.length===1;
+ $('#channelSettings').innerHTML=Array.from({length:state.patch.neoTrinityDevices},(_,d)=>`<div class="s12"><strong>Device ${d+1}</strong></div>`+'ABCDEF'.split('').map((ch,i)=>{let x=p.channelSettings[d*6+i]||{sendMode:true,mode:0,rate:64,modeValue:64};let label=['LFO shape','ENV shape','CV quantizer scale'][x.mode];return `<div class="s6 channel-setting" data-index="${d*6+i}"><div class="paramgrid"><div class="c3"><label>Channel ${ch}</label><label><input class="sendMode" type="checkbox" ${x.sendMode?'checked':''}> Send mode</label></div><div class="c3"><label>Mode</label><select class="channelMode"><option value="0" ${x.mode===0?'selected':''}>LFO</option><option value="1" ${x.mode===1?'selected':''}>ENV</option><option value="2" ${x.mode===2?'selected':''}>CV</option></select></div><div class="c3"><label class="modeValueLabel">${label}</label><input class="modeValue" type="number" min="0" max="127" value="${x.modeValue}"></div><div class="c3"><label>Rate</label><input class="channelRate" type="number" min="0" max="127" value="${x.rate}"></div></div></div>`}).join('')).join('');
  $('#knobs').innerHTML=Array.from({length:6},(_,i)=>{let k=String(i+1),m=p.knobs[k]||(p.knobs[k]={alias:'',comment:'',parameters:[]});return`<article class="knob" data-knob="${k}"><div class="row"><h3>Knob ${k}</h3><button class="add">+ Add parameter</button></div><div class="macro"><label>Macro alias / name</label><input class="ma" value="${esc(m.alias)}" placeholder="e.g. Kung-fu: Filter mod rate"><label>Macro comment</label><textarea class="mc">${esc(m.comment)}</textarea></div><div class="plist">${m.parameters.map((x,j)=>paramHtml(x,j)).join('')}</div></article>`}).join('');
  $('#catalog').innerHTML=catalog.map(x=>`<option value="${esc(x[1])}">`).join('');
  $('#json').textContent=JSON.stringify(state,null,2);
 }
-function paramHtml(x,j){let r=resolveOutput(x);return`<div class="param" data-index="${j}"><div class="row"><strong>Assignment ${j+1}</strong><button class="remove danger">Remove</button></div><div class="paramgrid">
+function paramHtml(x,j){let r=resolveOutput(x),fixedCc=['mode_parameter','trig_generator_mode_select','trig_generator_value'].includes(x.parameter);return`<div class="param" data-index="${j}"><div class="row"><strong>Assignment ${j+1}</strong><button class="remove danger">Remove</button></div><div class="paramgrid">
 <div class="c6"><label>Parameter — type to search or enter custom</label><input class="pn" list="catalog" value="${esc(x.parameterLabel||x.parameter)}" placeholder="Search parameter catalog"></div>
 <div class="c3"><label>Neo Trinity device</label><select class="dest">${destOptions(x.deviceIndex)}</select></div>
 <div class="c3"><label>Neo Trinity channel</label><select class="neochan">${neoChannelOptions(x.neoChannel||'A')}</select></div>
-<div class="c3"><label>${x.parameter==='mode_parameter'?'Stored CC (mode parameter is dynamic)':'Base CC (0–127)'}</label><input class="cc" type="number" min="0" max="127" value="${+x.baseCc||0}" ${x.parameter==='mode_parameter'?'disabled title="Firmware selects CC 12, 15, or 18 from the active mode"':''}></div>
+<div class="c3"><label>${fixedCc?'CC is selected by parameter type':'Base CC (0–127)'}</label><input class="cc" type="number" min="0" max="127" value="${+x.baseCc||0}" ${fixedCc?'disabled':''}></div>
 <div class="c9"><label>Resolved MIDI output</label><div class="tiny resolved">MIDI channel ${r.midi} · CC ${r.cc}</div></div>
 <div class="c9"><label>Parameter alias</label><input class="alias" value="${esc(x.alias)}" placeholder="e.g. Filter cutoff"></div>
 <div class="c12"><label>Parameter comment</label><textarea class="comment" placeholder="Optional assignment notes">${esc(x.comment)}</textarea></div></div><p class="tiny">A/C/E use the base CC; B/D/F use base CC + 20. Every assignment receives the same normalized macro value.</p></div>`}
@@ -79,17 +81,19 @@ $('#knobs').addEventListener('change',e=>{
  if(e.target.matches('.dest')||e.target.matches('.neochan')||e.target.matches('.cc')){redrawJson();return}
  if(!e.target.matches('.pn'))return;let preset=catalog.find(x=>x[1].toLowerCase()===e.target.value.trim().toLowerCase()||x[0]===e.target.value.trim());if(preset){$('.cc',e.target.closest('.param')).value=preset[2];redrawJson()}});
 $('#knobs').addEventListener('input',e=>{if(e.target.matches('.pn')){const preset=catalog.find(x=>x[1].toLowerCase()===e.target.value.trim().toLowerCase()||x[0]===e.target.value.trim());if(preset){const cc=$('.cc',e.target.closest('.param'));if(cc)cc.value=preset[2]}}redrawJson()});
+$('#channelSettings').addEventListener('input',e=>{if(e.target.matches('.channelMode')){const row=e.target.closest('.channel-setting'),labels=['LFO shape','ENV shape','CV quantizer scale'];$('.modeValueLabel',row).textContent=labels[+e.target.value]}redrawJson()});
+$('#channelSettings').addEventListener('change',redrawJson);
 ['pname','palias','pcomment','color'].forEach(id=>$('#'+id).addEventListener('input',()=>{markDirty();collect();$('#tabs').innerHTML=state.pages.map((p,i)=>`<button class="tab ${i===active?'active':''}" data-page="${i}"><i class="swatch" style="background:${p.ledColor}"></i>${esc(p.name||'Untitled')}</button>`).join('');$('#json').textContent=JSON.stringify(state,null,2)}));
 $('#new').onclick=()=>{markDirty();collect();state.pages.push(mkPage(`Page ${state.pages.length+1}`,colors[state.pages.length%colors.length][1]));active=state.pages.length-1;render();status('New page created with default knob assignments.')};
 $('#duplicate').onclick=()=>{markDirty();collect();let p=JSON.parse(JSON.stringify(state.pages[active]));p.id=id();p.name=(p.name||'Page')+' copy';p.ledColor=colors[state.pages.length%colors.length][1];state.pages.splice(active+1,0,p);active++;render();status('Page duplicated.')};
 $('#delete').onclick=()=>{if(state.pages.length<2)return;markDirty();collect();state.pages.splice(active,1);active=Math.max(0,active-1);render();status('Page deleted.')};
-function patchChanged(){markDirty();let n=+$('#devices').value,maxFirst=17-n*3;$('#first').innerHTML=Array.from({length:maxFirst},(_,i)=>`<option value="${i+1}">${i+1}</option>`).join('');let first=Math.min(+$('#first').value||1,maxFirst);$('#first').value=first;collect();state.patch.neoTrinityDevices=n;state.patch.firstMidiChannel=first;state.pages.forEach(p=>Object.values(p.knobs).forEach(m=>m.parameters.forEach(x=>{x.deviceIndex=Math.max(0,Math.min(n-1,+x.deviceIndex||0))})));render()}
+function patchChanged(){markDirty();let n=+$('#devices').value,maxFirst=17-n*3;$('#first').innerHTML=Array.from({length:maxFirst},(_,i)=>`<option value="${i+1}">${i+1}</option>`).join('');let first=Math.min(+$('#first').value||1,maxFirst);$('#first').value=first;collect();state.patch.neoTrinityDevices=n;state.patch.firstMidiChannel=first;state.pages.forEach(p=>{p.channelSettings=Array.from({length:n*6},(_,i)=>p.channelSettings[i]||{sendMode:true,mode:0,rate:64,modeValue:64});Object.values(p.knobs).forEach(m=>m.parameters.forEach(x=>{x.deviceIndex=Math.max(0,Math.min(n-1,+x.deviceIndex||0))}))});render()}
 $('#devices').onchange=patchChanged;$('#first').onchange=patchChanged;
 
 const fail=(path,message)=>{throw new Error(`${path}: ${message}`)};
 function validateConfig(o){
  if(!o||typeof o!=='object'||Array.isArray(o))fail('JSON','expected an object');
- if(o.schemaVersion!==4)fail('schemaVersion','only version 4 is supported');
+ if(o.schemaVersion!==4&&o.schemaVersion!==5)fail('schemaVersion','only versions 4 and 5 are supported');
  const n=o.patch?.neoTrinityDevices,first=o.patch?.firstMidiChannel;
  if(!Number.isInteger(n)||n<1||n>5)fail('patch.neoTrinityDevices','must be an integer from 1 to 5');
  if(!Number.isInteger(first)||first<1||first+3*n-1>16)fail('patch.firstMidiChannel',`must be 1–${17-3*n} so all ${n} device channel groups fit within MIDI channels 1–16`);
@@ -105,8 +109,9 @@ function validateConfig(o){
   if(ids.has(p.id))fail(path+'.id','must be unique');ids.add(p.id);
   if(typeof p.name!=='string'||!p.name.trim()||p.name.length>80)fail(path+'.name','must be 1–80 characters');flashString(p.name,path+'.name');
   for(const key of ['alias','comment']){if(typeof p[key]!=='string')fail(path+'.'+key,'must be a string');flashString(p[key],path+'.'+key)}
-  if(typeof p.ledColor!=='string'||!colorValues.includes(p.ledColor.toLowerCase()))fail(path+'.ledColor',`must be one of the supported LED presets: ${colorValues.join(', ')}`);
+  if(typeof p.ledColor!=='string'||!/^#[0-9a-fA-F]{6}$/.test(p.ledColor))fail(path+'.ledColor','must be a six-digit RGB hex color');
   if(!p.knobs||typeof p.knobs!=='object'||Array.isArray(p.knobs))fail(path+'.knobs','must contain six knob objects');
+  if(o.schemaVersion===5){if(!Array.isArray(p.channelSettings)||p.channelSettings.length!==n*6)fail(path+'.channelSettings',`must contain ${n*6} channel settings`);p.channelSettings.forEach((x,j)=>{if(!x||typeof x.sendMode!=='boolean'||!Number.isInteger(x.mode)||x.mode<0||x.mode>2||!Number.isInteger(x.rate)||x.rate<0||x.rate>127||!Number.isInteger(x.modeValue)||x.modeValue<0||x.modeValue>127)fail(path+`.channelSettings[${j}]`,'requires sendMode, mode 0–2, rate 0–127 and modeValue 0–127')})}
   for(let k=1;k<=6;k++){
    const m=p.knobs[k],mp=`${path}.knobs.${k}`;
    if(!m||typeof m!=='object'||Array.isArray(m))fail(mp,'is required');
@@ -129,8 +134,8 @@ function validateConfig(o){
  return true;
 }
 function normalizeImported(o){
- return {schemaVersion:4,patch:{neoTrinityDevices:o.patch.neoTrinityDevices,firstMidiChannel:o.patch.firstMidiChannel,channelsPerDevice:3},
-  pages:o.pages.map(p=>({id:p.id,name:p.name,alias:p.alias,comment:p.comment,ledColor:p.ledColor,knobs:Object.fromEntries(Array.from({length:6},(_,i)=>{const k=i+1,m=p.knobs[k];return[k,{alias:m.alias,comment:m.comment,parameters:m.parameters.map(x=>({parameter:x.parameter,parameterLabel:x.parameterLabel,deviceIndex:x.deviceIndex,neoChannel:x.neoChannel,baseCc:x.baseCc,alias:x.alias,comment:x.comment}))}]}))}))};
+ return {schemaVersion:5,patch:{neoTrinityDevices:o.patch.neoTrinityDevices,firstMidiChannel:o.patch.firstMidiChannel,channelsPerDevice:3},
+  pages:o.pages.map(p=>({id:p.id,name:p.name,alias:p.alias,comment:p.comment,ledColor:p.ledColor,channelSettings:o.schemaVersion===5?p.channelSettings:defaultChannelSettings(o.patch.neoTrinityDevices),knobs:Object.fromEntries(Array.from({length:6},(_,i)=>{const k=i+1,m=p.knobs[k];return[k,{alias:m.alias,comment:m.comment,parameters:m.parameters.map(x=>({parameter:x.parameter,parameterLabel:x.parameterLabel,deviceIndex:x.deviceIndex,neoChannel:x.neoChannel,baseCc:x.baseCc,alias:x.alias,comment:x.comment}))}]}))}))};
 }
 
 
@@ -144,16 +149,17 @@ $('#copy').onclick=async()=>{if(!committedConfig)return;try{await navigator.clip
 $('#import').onclick=()=>$('#file').click();
 $('#file').onchange=async e=>{let f=e.target.files[0];if(!f)return;try{let o=JSON.parse(await f.text());validateConfig(o);state=normalizeImported(o);active=0;committedConfig=null;committedJson='';render();markDirty();status('Patch JSON imported and validated. Commit it to enable firmware export.')}catch(err){status('Import failed: '+err.message,true)}e.target.value=''};
 $('#reset').onclick=()=>{if(confirm('Discard current edits and reset?')){state=fresh();active=0;committedConfig=null;committedJson='';render();markDirty();status('Reset to defaults. Commit the patch to export firmware.')}};
-const parameterKinds={custom_parameter:0,custom:0,mode_select:1,mute:2,mode_parameter:3,bipolar:4,rate:5,attenuversion:6,lfo_shape:7,env_shape:8,cv_quantizer_scale:9};
+const parameterKinds={custom_parameter:0,custom:0,mode_select:1,mute:2,mode_parameter:3,bipolar:4,rate:5,attenuversion:6,lfo_shape:7,env_shape:8,cv_quantizer_scale:9,trig_generator_mode_select:10,trig_generator_value:11};
 function makeK2nt(o){
  const payload=[],u8=v=>payload.push(v&255);
  const str=s=>{const bytes=new TextEncoder().encode(String(s??''));if(bytes.length>127)fail('K2NT string','UTF-8 strings may contain at most 127 bytes');if(bytes.includes(0))fail('K2NT string','embedded NUL bytes are not supported');u8(bytes.length);payload.push(...bytes,0)};
  u8(o.patch.neoTrinityDevices);u8(o.patch.firstMidiChannel);u8(o.pages.length);u8(0);
  o.pages.forEach((p,pi)=>{str(p.id);str(p.name);str(p.alias);str(p.comment);[1,3,5].map(i=>parseInt(p.ledColor.slice(i,i+2),16)).forEach(u8);
   for(let k=1;k<=6;k++){const m=p.knobs[k];str(m.alias);str(m.comment);u8(m.parameters.length);m.parameters.forEach((a,ai)=>{const kind=parameterKinds[a.parameter]??0;if(!Number.isInteger(kind))fail(`pages[${pi}].knobs.${k}.parameters[${ai}].parameter`,'unsupported parameter kind');u8(kind);u8(a.deviceIndex);u8('ABCDEF'.indexOf(a.neoChannel));u8(a.baseCc);str(a.parameterLabel);str(a.alias);str(a.comment)})}
+  p.channelSettings.forEach(x=>{u8(x.sendMode?1:0);u8(x.mode);u8(x.rate);u8(x.modeValue)});
  });
  const crc32=bytes=>{let crc=0xffffffff;for(const b of bytes){crc^=b;for(let i=0;i<8;i++)crc=(crc>>>1)^((-(crc&1))&0xedb88320)}return(~crc)>>>0};
- const body=new Uint8Array(payload),out=new Uint8Array(16+body.length),v=new DataView(out.buffer);out.set([75,50,78,84]);v.setUint16(4,1,true);v.setUint16(6,16,true);v.setUint32(8,body.length,true);v.setUint32(12,crc32(body),true);out.set(body,16);
+ const body=new Uint8Array(payload),out=new Uint8Array(16+body.length),v=new DataView(out.buffer);out.set([75,50,78,84]);v.setUint16(4,2,true);v.setUint16(6,16,true);v.setUint32(8,body.length,true);v.setUint32(12,crc32(body),true);out.set(body,16);
  if(out.length>65536)fail('K2NT size','configuration exceeds reserved 64 KiB flash block');return out;
 }
 const UF2={family:0xE48BFF56,start0:0x0A324655,start1:0x9E5D5157,end:0x0AB16F30,block:512};
