@@ -227,13 +227,49 @@ async function mergeConfiguredUf2(configBytes,firmwareBytes){
   if(failed)fail('UF2 validation',`merged block ${i}: ${failed[0]} is 0x${failed[1].toString(16)}, expected 0x${failed[2].toString(16)}`);
   for(let j=0;j<256;j++)if(view.getUint8(off+32+j)!==out[i].data[j])fail('UF2 validation',`payload mismatch at 0x${address.toString(16)}`);
  }
+ // Re-read the serialized UF2 and compare every original firmware block byte-for-byte.
+ // This verifies the actual output buffer, not just the in-memory merge Map.
+ const serializedFirmware=new Map();
+ for(let i=0;i<out.length;i++){
+  const off=i*512,address=view.getUint32(off+12,true);
+  if(address<0x10080000)serializedFirmware.set(address,new Uint8Array(buf,off+32,256));
+ }
+ const missingFirmwareBlocks=[],mismatchedFirmwareBlocks=[];
+ for(const [address,expected] of base){
+  const actual=serializedFirmware.get(address);
+  if(!actual){missingFirmwareBlocks.push(address);continue}
+  for(let j=0;j<256;j++)if(actual[j]!==expected[j]){mismatchedFirmwareBlocks.push(address);break}
+ }
  if(out.length!==base.size+paddedLength/256)fail('UF2 validation','unexpected block count; sparse merge must contain only firmware and configuration blocks');
- return{blob,blocks:out.length,firmwareBlocks:base.size,configBytes:configBytes.length,paddedBytes:paddedLength};
+ const inputAddresses=[...base.keys()].sort((a,b)=>a-b);
+ const serializedAddresses=[...serializedFirmware.keys()].sort((a,b)=>a-b);
+ const inputLast=inputAddresses[inputAddresses.length-1];
+ const serializedLast=serializedAddresses[serializedAddresses.length-1];
+ const diagnostics={
+  inputFirmwareBlocks:base.size,
+  inputFirmwareLastBlock:'0x'+inputLast.toString(16),
+  inputFirmwareEnd:'0x'+(inputLast+256).toString(16),
+  outputFirmwareBlocks:serializedFirmware.size,
+  outputFirmwareLastBlock:serializedLast===undefined?'none':'0x'+serializedLast.toString(16),
+  outputFirmwareEnd:serializedLast===undefined?'none':'0x'+(serializedLast+256).toString(16),
+  missingFirmwareBlocks:missingFirmwareBlocks.map(a=>'0x'+a.toString(16)),
+  mismatchedFirmwareBlocks:mismatchedFirmwareBlocks.map(a=>'0x'+a.toString(16)),
+  configBlocks:paddedLength/256,
+  totalOutputBlocks:out.length
+ };
+ console.group('Kastle 2 UF2 merge diagnostics');
+ console.table(diagnostics);
+ console.log('Missing firmware block addresses:',diagnostics.missingFirmwareBlocks);
+ console.log('Payload-mismatched firmware block addresses:',diagnostics.mismatchedFirmwareBlocks);
+ console.groupEnd();
+ if(missingFirmwareBlocks.length||mismatchedFirmwareBlocks.length||serializedFirmware.size!==base.size)
+  fail('UF2 validation',`serialized firmware differs from input: ${missingFirmwareBlocks.length} missing block(s), ${mismatchedFirmwareBlocks.length} payload mismatch(es)`);
+ return{blob,blocks:out.length,firmwareBlocks:base.size,configBytes:configBytes.length,paddedBytes:paddedLength,diagnostics};
 }
 $('#buildUf2').onclick=async()=>{
  const f=$('#baseUf2').files[0];try{if(!committedConfig)fail('Commit','commit the current patch before generating firmware');if(!f)fail('Firmware UF2','select the matching controller firmware build artifact');$('#uf2Status').textContent='Generating and validating firmware…';$('#uf2Status').className='status';
  const config=makeK2nt(committedConfig),firmware=await readFirmwareUf2(f),result=await mergeConfiguredUf2(config,firmware),url=URL.createObjectURL(result.blob),a=document.createElement('a');a.href=url;a.download='kastle2-neo-trinity-controller-configured.uf2';a.click();URL.revokeObjectURL(url);
- $('#uf2Status').textContent='Configured firmware UF2 generated and validated.';$('#uf2Info').textContent=`Committed patch: ${committedConfig.pages.length} page(s)\\nFirmware input: ${f.name}\\nFirmware blocks: ${result.firmwareBlocks}\\nConfiguration: ${result.configBytes.toLocaleString()} bytes\\nSector-padded config: ${result.paddedBytes.toLocaleString()} bytes\\nMerged UF2 blocks: ${result.blocks}\\nFlash address: 0x10080000\\nUF2 family ID: 0xE48BFF56`;status('Firmware export complete.');
+ $('#uf2Status').textContent='Configured firmware UF2 generated and validated.';$('#uf2Info').textContent=`Committed patch: ${committedConfig.pages.length} page(s)\\nFirmware input: ${f.name}\\nInput firmware blocks: ${result.firmwareBlocks}\\nInput firmware end: ${result.diagnostics.inputFirmwareEnd}\\nSerialized firmware blocks: ${result.diagnostics.outputFirmwareBlocks}\\nSerialized firmware end: ${result.diagnostics.outputFirmwareEnd}\\nMissing firmware blocks: ${result.diagnostics.missingFirmwareBlocks.length}\\nPayload mismatches: ${result.diagnostics.mismatchedFirmwareBlocks.length}\\nConfiguration: ${result.configBytes.toLocaleString()} bytes\\nSector-padded config: ${result.paddedBytes.toLocaleString()} bytes\\nMerged UF2 blocks: ${result.blocks}\\nFlash address: 0x10080000\\nUF2 family ID: 0xE48BFF56`;status('Firmware export complete.');
  }catch(err){$('#uf2Status').textContent='Firmware export failed: '+err.message;$('#uf2Status').className='status warning'}
 };
 $('#baseUf2').onchange=()=>{if($('#baseUf2').files[0])$('#uf2Status').textContent='Selected '+$('#baseUf2').files[0].name+'. Commit the patch before exporting.'};
