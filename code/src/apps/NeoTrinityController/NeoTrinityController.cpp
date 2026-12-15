@@ -176,12 +176,12 @@ void NeoTrinityController::SendAssignment(
         ((assignment.neo_channel % 2) ? kAlternateNeoChannelCcOffset : 0));
     uint8_t &cached = assignment_last_sent_[knob_index][assignment_index][channel];
     uint8_t &cached_cc = assignment_last_cc_[knob_index][assignment_index][channel];
+    if (assignment.kind == ParameterKind::MODE_SELECT)
+        channel_settings.mode = static_cast<uint8_t>(neo_mode_);
     if (cached == value && cached_cc == cc) return;
     SendCc(channel, cc, value);
     cached = value;
     cached_cc = cc;
-    if (assignment.kind == ParameterKind::MODE_SELECT)
-        channel_settings.mode = static_cast<uint8_t>(neo_mode_);
 }
 
 void NeoTrinityController::ApplyPageSettings() {
