@@ -1,0 +1,781 @@
+{
+  "schemaVersion": 5,
+  "patch": {
+    "neoTrinityDevices": 2,
+    "firstMidiChannel": 1,
+    "channelsPerDevice": 3
+  },
+  "pages": [
+    {
+      "id": "kf-direct-io",
+      "name": "Kung Fu 01 — Direct I/O",
+      "alias": "Direct controls",
+      "comment": "Kung Fu-style multi-page test patch. Values are deliberately varied for MIDI/LED/page-switch verification.",
+      "ledColor": "#27A6A1",
+      "channelSettings": [
+        {
+          "sendMode": true,
+          "mode": 0,
+          "rate": 24,
+          "modeValue": 18
+        },
+        {
+          "sendMode": true,
+          "mode": 1,
+          "rate": 40,
+          "modeValue": 72
+        },
+        {
+          "sendMode": true,
+          "mode": 2,
+          "rate": 56,
+          "modeValue": 96
+        },
+        {
+          "sendMode": true,
+          "mode": 0,
+          "rate": 72,
+          "modeValue": 36
+        },
+        {
+          "sendMode": true,
+          "mode": 1,
+          "rate": 88,
+          "modeValue": 84
+        },
+        {
+          "sendMode": true,
+          "mode": 2,
+          "rate": 104,
+          "modeValue": 112
+        },
+        {
+          "sendMode": true,
+          "mode": 1,
+          "rate": 32,
+          "modeValue": 48
+        },
+        {
+          "sendMode": true,
+          "mode": 2,
+          "rate": 64,
+          "modeValue": 80
+        },
+        {
+          "sendMode": true,
+          "mode": 0,
+          "rate": 96,
+          "modeValue": 24
+        },
+        {
+          "sendMode": true,
+          "mode": 1,
+          "rate": 48,
+          "modeValue": 64
+        },
+        {
+          "sendMode": true,
+          "mode": 2,
+          "rate": 80,
+          "modeValue": 104
+        },
+        {
+          "sendMode": true,
+          "mode": 0,
+          "rate": 112,
+          "modeValue": 40
+        }
+      ],
+      "knobs": {
+        "1": {
+          "alias": "MODE / A+B",
+          "comment": "",
+          "parameters": [
+            {
+              "parameter": "mode_select",
+              "parameterLabel": "Mode select",
+              "deviceIndex": 0,
+              "neoChannel": "A",
+              "baseCc": 3,
+              "alias": "LFO / ENV / CV",
+              "comment": ""
+            }
+          ]
+        },
+        "2": {
+          "alias": "MUTE / C+D",
+          "comment": "",
+          "parameters": [
+            {
+              "parameter": "mute",
+              "parameterLabel": "Mute",
+              "deviceIndex": 0,
+              "neoChannel": "C",
+              "baseCc": 4,
+              "alias": "Channel mute",
+              "comment": ""
+            }
+          ]
+        },
+        "3": {
+          "alias": "RATE / E+F",
+          "comment": "",
+          "parameters": [
+            {
+              "parameter": "rate",
+              "parameterLabel": "Rate",
+              "deviceIndex": 0,
+              "neoChannel": "E",
+              "baseCc": 2,
+              "alias": "Rate",
+              "comment": ""
+            }
+          ]
+        },
+        "4": {
+          "alias": "MODE PARAM / DEVICE 2",
+          "comment": "",
+          "parameters": [
+            {
+              "parameter": "mode_parameter",
+              "parameterLabel": "Mode-specific parameter",
+              "deviceIndex": 1,
+              "neoChannel": "A",
+              "baseCc": 12,
+              "alias": "Dynamic mode parameter",
+              "comment": ""
+            }
+          ]
+        },
+        "5": {
+          "alias": "BIPOLAR / ATTENU",
+          "comment": "",
+          "parameters": [
+            {
+              "parameter": "bipolar",
+              "parameterLabel": "Bipolar",
+              "deviceIndex": 1,
+              "neoChannel": "C",
+              "baseCc": 5,
+              "alias": "",
+              "comment": ""
+            },
+            {
+              "parameter": "attenuversion",
+              "parameterLabel": "Attenuversion",
+              "deviceIndex": 1,
+              "neoChannel": "E",
+              "baseCc": 7,
+              "alias": "",
+              "comment": ""
+            }
+          ]
+        },
+        "6": {
+          "alias": "RGB / CUSTOM CC",
+          "comment": "",
+          "parameters": [
+            {
+              "parameter": "lfo_shape",
+              "parameterLabel": "LFO shape",
+              "deviceIndex": 1,
+              "neoChannel": "F",
+              "baseCc": 12,
+              "alias": "",
+              "comment": ""
+            },
+            {
+              "parameter": "env_shape",
+              "parameterLabel": "Envelope shape",
+              "deviceIndex": 0,
+              "neoChannel": "F",
+              "baseCc": 15,
+              "alias": "",
+              "comment": ""
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "kf-trigger-lab",
+      "name": "Kung Fu 02 — Trigger Lab",
+      "alias": "Trigger generator",
+      "comment": "Kung Fu-style multi-page test patch. Values are deliberately varied for MIDI/LED/page-switch verification.",
+      "ledColor": "#D97732",
+      "channelSettings": [
+        {
+          "sendMode": true,
+          "mode": 0,
+          "rate": 12,
+          "modeValue": 16
+        },
+        {
+          "sendMode": false,
+          "mode": 1,
+          "rate": 28,
+          "modeValue": 32
+        },
+        {
+          "sendMode": true,
+          "mode": 2,
+          "rate": 44,
+          "modeValue": 48
+        },
+        {
+          "sendMode": false,
+          "mode": 0,
+          "rate": 60,
+          "modeValue": 64
+        },
+        {
+          "sendMode": true,
+          "mode": 1,
+          "rate": 76,
+          "modeValue": 80
+        },
+        {
+          "sendMode": false,
+          "mode": 2,
+          "rate": 92,
+          "modeValue": 96
+        },
+        {
+          "sendMode": true,
+          "mode": 2,
+          "rate": 108,
+          "modeValue": 112
+        },
+        {
+          "sendMode": true,
+          "mode": 1,
+          "rate": 20,
+          "modeValue": 24
+        },
+        {
+          "sendMode": false,
+          "mode": 0,
+          "rate": 36,
+          "modeValue": 40
+        },
+        {
+          "sendMode": true,
+          "mode": 2,
+          "rate": 52,
+          "modeValue": 56
+        },
+        {
+          "sendMode": false,
+          "mode": 1,
+          "rate": 68,
+          "modeValue": 72
+        },
+        {
+          "sendMode": true,
+          "mode": 0,
+          "rate": 84,
+          "modeValue": 88
+        }
+      ],
+      "knobs": {
+        "1": {
+          "alias": "TRIG MODE A/B",
+          "comment": "",
+          "parameters": [
+            {
+              "parameter": "trig_generator_mode_select",
+              "parameterLabel": "Trig generator mode select",
+              "deviceIndex": 0,
+              "neoChannel": "A",
+              "baseCc": 10,
+              "alias": "",
+              "comment": ""
+            },
+            {
+              "parameter": "trig_generator_mode_select",
+              "parameterLabel": "Trig generator mode select",
+              "deviceIndex": 0,
+              "neoChannel": "B",
+              "baseCc": 10,
+              "alias": "",
+              "comment": ""
+            }
+          ]
+        },
+        "2": {
+          "alias": "TRIG VALUE C/D",
+          "comment": "",
+          "parameters": [
+            {
+              "parameter": "trig_generator_value",
+              "parameterLabel": "Trig generator value",
+              "deviceIndex": 0,
+              "neoChannel": "C",
+              "baseCc": 11,
+              "alias": "",
+              "comment": ""
+            },
+            {
+              "parameter": "trig_generator_value",
+              "parameterLabel": "Trig generator value",
+              "deviceIndex": 0,
+              "neoChannel": "D",
+              "baseCc": 11,
+              "alias": "",
+              "comment": ""
+            }
+          ]
+        },
+        "3": {
+          "alias": "TRIG MODE E/F",
+          "comment": "",
+          "parameters": [
+            {
+              "parameter": "trig_generator_mode_select",
+              "parameterLabel": "Trig generator mode select",
+              "deviceIndex": 0,
+              "neoChannel": "E",
+              "baseCc": 10,
+              "alias": "",
+              "comment": ""
+            },
+            {
+              "parameter": "trig_generator_mode_select",
+              "parameterLabel": "Trig generator mode select",
+              "deviceIndex": 0,
+              "neoChannel": "F",
+              "baseCc": 10,
+              "alias": "",
+              "comment": ""
+            }
+          ]
+        },
+        "4": {
+          "alias": "DEVICE 2 MODE",
+          "comment": "",
+          "parameters": [
+            {
+              "parameter": "trig_generator_mode_select",
+              "parameterLabel": "Trig generator mode select",
+              "deviceIndex": 1,
+              "neoChannel": "A",
+              "baseCc": 10,
+              "alias": "",
+              "comment": ""
+            },
+            {
+              "parameter": "trig_generator_mode_select",
+              "parameterLabel": "Trig generator mode select",
+              "deviceIndex": 1,
+              "neoChannel": "C",
+              "baseCc": 10,
+              "alias": "",
+              "comment": ""
+            }
+          ]
+        },
+        "5": {
+          "alias": "DEVICE 2 VALUE",
+          "comment": "",
+          "parameters": [
+            {
+              "parameter": "trig_generator_value",
+              "parameterLabel": "Trig generator value",
+              "deviceIndex": 1,
+              "neoChannel": "B",
+              "baseCc": 11,
+              "alias": "",
+              "comment": ""
+            },
+            {
+              "parameter": "trig_generator_value",
+              "parameterLabel": "Trig generator value",
+              "deviceIndex": 1,
+              "neoChannel": "D",
+              "baseCc": 11,
+              "alias": "",
+              "comment": ""
+            }
+          ]
+        },
+        "6": {
+          "alias": "MIXED TRIGGER",
+          "comment": "",
+          "parameters": [
+            {
+              "parameter": "trig_generator_mode_select",
+              "parameterLabel": "Trig generator mode select",
+              "deviceIndex": 1,
+              "neoChannel": "E",
+              "baseCc": 10,
+              "alias": "",
+              "comment": ""
+            },
+            {
+              "parameter": "trig_generator_value",
+              "parameterLabel": "Trig generator value",
+              "deviceIndex": 1,
+              "neoChannel": "F",
+              "baseCc": 11,
+              "alias": "",
+              "comment": ""
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "kf-mode-matrix",
+      "name": "Kung Fu 03 — Mode Matrix",
+      "alias": "Per-channel mode matrix",
+      "comment": "Kung Fu-style multi-page test patch. Values are deliberately varied for MIDI/LED/page-switch verification.",
+      "ledColor": "#B75CC7",
+      "channelSettings": [
+        {
+          "sendMode": true,
+          "mode": 0,
+          "rate": 24,
+          "modeValue": 18
+        },
+        {
+          "sendMode": false,
+          "mode": 1,
+          "rate": 40,
+          "modeValue": 72
+        },
+        {
+          "sendMode": true,
+          "mode": 2,
+          "rate": 56,
+          "modeValue": 96
+        },
+        {
+          "sendMode": true,
+          "mode": 0,
+          "rate": 72,
+          "modeValue": 36
+        },
+        {
+          "sendMode": false,
+          "mode": 1,
+          "rate": 88,
+          "modeValue": 84
+        },
+        {
+          "sendMode": true,
+          "mode": 2,
+          "rate": 104,
+          "modeValue": 112
+        },
+        {
+          "sendMode": true,
+          "mode": 1,
+          "rate": 32,
+          "modeValue": 48
+        },
+        {
+          "sendMode": false,
+          "mode": 2,
+          "rate": 64,
+          "modeValue": 80
+        },
+        {
+          "sendMode": true,
+          "mode": 0,
+          "rate": 96,
+          "modeValue": 24
+        },
+        {
+          "sendMode": true,
+          "mode": 1,
+          "rate": 48,
+          "modeValue": 64
+        },
+        {
+          "sendMode": false,
+          "mode": 2,
+          "rate": 80,
+          "modeValue": 104
+        },
+        {
+          "sendMode": true,
+          "mode": 0,
+          "rate": 112,
+          "modeValue": 40
+        }
+      ],
+      "knobs": {
+        "1": {
+          "alias": "MODE SELECT A/C/E",
+          "comment": "",
+          "parameters": [
+            {
+              "parameter": "mode_select",
+              "parameterLabel": "Mode select",
+              "deviceIndex": 0,
+              "neoChannel": "A",
+              "baseCc": 3,
+              "alias": "",
+              "comment": ""
+            },
+            {
+              "parameter": "mode_select",
+              "parameterLabel": "Mode select",
+              "deviceIndex": 0,
+              "neoChannel": "C",
+              "baseCc": 3,
+              "alias": "",
+              "comment": ""
+            },
+            {
+              "parameter": "mode_select",
+              "parameterLabel": "Mode select",
+              "deviceIndex": 0,
+              "neoChannel": "E",
+              "baseCc": 3,
+              "alias": "",
+              "comment": ""
+            }
+          ]
+        },
+        "2": {
+          "alias": "MODE SELECT B/D/F",
+          "comment": "",
+          "parameters": [
+            {
+              "parameter": "mode_select",
+              "parameterLabel": "Mode select",
+              "deviceIndex": 0,
+              "neoChannel": "B",
+              "baseCc": 3,
+              "alias": "",
+              "comment": ""
+            },
+            {
+              "parameter": "mode_select",
+              "parameterLabel": "Mode select",
+              "deviceIndex": 0,
+              "neoChannel": "D",
+              "baseCc": 3,
+              "alias": "",
+              "comment": ""
+            },
+            {
+              "parameter": "mode_select",
+              "parameterLabel": "Mode select",
+              "deviceIndex": 0,
+              "neoChannel": "F",
+              "baseCc": 3,
+              "alias": "",
+              "comment": ""
+            }
+          ]
+        },
+        "3": {
+          "alias": "DYNAMIC PARAM DEVICE 1",
+          "comment": "",
+          "parameters": [
+            {
+              "parameter": "mode_parameter",
+              "parameterLabel": "Mode-specific parameter",
+              "deviceIndex": 0,
+              "neoChannel": "A",
+              "baseCc": 12,
+              "alias": "",
+              "comment": ""
+            },
+            {
+              "parameter": "mode_parameter",
+              "parameterLabel": "Mode-specific parameter",
+              "deviceIndex": 0,
+              "neoChannel": "B",
+              "baseCc": 12,
+              "alias": "",
+              "comment": ""
+            },
+            {
+              "parameter": "mode_parameter",
+              "parameterLabel": "Mode-specific parameter",
+              "deviceIndex": 0,
+              "neoChannel": "C",
+              "baseCc": 12,
+              "alias": "",
+              "comment": ""
+            },
+            {
+              "parameter": "mode_parameter",
+              "parameterLabel": "Mode-specific parameter",
+              "deviceIndex": 0,
+              "neoChannel": "D",
+              "baseCc": 12,
+              "alias": "",
+              "comment": ""
+            },
+            {
+              "parameter": "mode_parameter",
+              "parameterLabel": "Mode-specific parameter",
+              "deviceIndex": 0,
+              "neoChannel": "E",
+              "baseCc": 12,
+              "alias": "",
+              "comment": ""
+            },
+            {
+              "parameter": "mode_parameter",
+              "parameterLabel": "Mode-specific parameter",
+              "deviceIndex": 0,
+              "neoChannel": "F",
+              "baseCc": 12,
+              "alias": "",
+              "comment": ""
+            }
+          ]
+        },
+        "4": {
+          "alias": "DEVICE 2 MODE PARAM",
+          "comment": "",
+          "parameters": [
+            {
+              "parameter": "mode_parameter",
+              "parameterLabel": "Mode-specific parameter",
+              "deviceIndex": 1,
+              "neoChannel": "A",
+              "baseCc": 12,
+              "alias": "",
+              "comment": ""
+            },
+            {
+              "parameter": "mode_parameter",
+              "parameterLabel": "Mode-specific parameter",
+              "deviceIndex": 1,
+              "neoChannel": "B",
+              "baseCc": 12,
+              "alias": "",
+              "comment": ""
+            },
+            {
+              "parameter": "mode_parameter",
+              "parameterLabel": "Mode-specific parameter",
+              "deviceIndex": 1,
+              "neoChannel": "C",
+              "baseCc": 12,
+              "alias": "",
+              "comment": ""
+            },
+            {
+              "parameter": "mode_parameter",
+              "parameterLabel": "Mode-specific parameter",
+              "deviceIndex": 1,
+              "neoChannel": "D",
+              "baseCc": 12,
+              "alias": "",
+              "comment": ""
+            },
+            {
+              "parameter": "mode_parameter",
+              "parameterLabel": "Mode-specific parameter",
+              "deviceIndex": 1,
+              "neoChannel": "E",
+              "baseCc": 12,
+              "alias": "",
+              "comment": ""
+            },
+            {
+              "parameter": "mode_parameter",
+              "parameterLabel": "Mode-specific parameter",
+              "deviceIndex": 1,
+              "neoChannel": "F",
+              "baseCc": 12,
+              "alias": "",
+              "comment": ""
+            }
+          ]
+        },
+        "5": {
+          "alias": "RATE ALL CHANNELS",
+          "comment": "",
+          "parameters": [
+            {
+              "parameter": "rate",
+              "parameterLabel": "Rate",
+              "deviceIndex": 0,
+              "neoChannel": "A",
+              "baseCc": 2,
+              "alias": "",
+              "comment": ""
+            },
+            {
+              "parameter": "rate",
+              "parameterLabel": "Rate",
+              "deviceIndex": 0,
+              "neoChannel": "C",
+              "baseCc": 2,
+              "alias": "",
+              "comment": ""
+            },
+            {
+              "parameter": "rate",
+              "parameterLabel": "Rate",
+              "deviceIndex": 0,
+              "neoChannel": "E",
+              "baseCc": 2,
+              "alias": "",
+              "comment": ""
+            },
+            {
+              "parameter": "rate",
+              "parameterLabel": "Rate",
+              "deviceIndex": 1,
+              "neoChannel": "A",
+              "baseCc": 2,
+              "alias": "",
+              "comment": ""
+            },
+            {
+              "parameter": "rate",
+              "parameterLabel": "Rate",
+              "deviceIndex": 1,
+              "neoChannel": "C",
+              "baseCc": 2,
+              "alias": "",
+              "comment": ""
+            },
+            {
+              "parameter": "rate",
+              "parameterLabel": "Rate",
+              "deviceIndex": 1,
+              "neoChannel": "E",
+              "baseCc": 2,
+              "alias": "",
+              "comment": ""
+            }
+          ]
+        },
+        "6": {
+          "alias": "MODE PARAM + RATE",
+          "comment": "",
+          "parameters": [
+            {
+              "parameter": "mode_parameter",
+              "parameterLabel": "Mode-specific parameter",
+              "deviceIndex": 0,
+              "neoChannel": "B",
+              "baseCc": 12,
+              "alias": "",
+              "comment": ""
+            },
+            {
+              "parameter": "mode_parameter",
+              "parameterLabel": "Mode-specific parameter",
+              "deviceIndex": 1,
+              "neoChannel": "F",
+              "baseCc": 12,
+              "alias": "",
+              "comment": ""
+            }
+          ]
+        }
+      }
+    }
+  ]
+}
