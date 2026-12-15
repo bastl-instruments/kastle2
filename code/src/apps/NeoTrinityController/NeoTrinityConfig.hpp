@@ -31,7 +31,9 @@ enum class ParameterKind : uint8_t {
     ATTENUVERSION,
     LFO_SHAPE,
     ENV_SHAPE,
-    CV_QUANTIZER_SCALE
+    CV_QUANTIZER_SCALE,
+    TRIG_GENERATOR_MODE_SELECT,
+    TRIG_GENERATOR_VALUE
 };
 
 struct RgbColor {
@@ -84,6 +86,13 @@ struct KnobMacro {
     std::array<ParameterAssignment, kMaxAssignmentsPerKnob> assignments{};
 };
 
+struct DeviceChannelSettings {
+    bool send_mode = true;
+    uint8_t mode = 0; // 0=LFO, 1=ENV, 2=CV
+    uint8_t rate = 64;
+    uint8_t mode_parameter = 64;
+};
+
 struct ControlPage {
     const char *id = "";
     const char *name = "";
@@ -91,6 +100,7 @@ struct ControlPage {
     const char *comment = "";
     RgbColor led2_color{};
     std::array<KnobMacro, kKnobCount> knobs{};
+    std::array<DeviceChannelSettings, kMaxDevices * kChannelsPerDevice * 2> channel_settings{};
 };
 
 struct PatchSettings {
