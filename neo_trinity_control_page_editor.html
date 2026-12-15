@@ -48,7 +48,7 @@ function collect(){
   m.parameters=$$('.param',card).map(el=>{let text=$('.pn',el).value.trim(),preset=catalog.find(x=>x[1].toLowerCase()===text.toLowerCase()||x[0]===text);return{parameter:preset?.[0]||text||'custom_parameter',parameterLabel:preset?.[1]||text,deviceIndex:+$('.dest',el).value,neoChannel:$('.neochan',el).value,baseCc:+$('.cc',el).value,alias:$('.alias',el).value,comment:$('.comment',el).value}});
  });
  page.name=$('#pname').value;page.alias=$('#palias').value;page.comment=$('#pcomment').value;page.ledColor=$('#color').value;
- page.channelSettings=$('#channelSettings .channel-setting').map(el=>({sendMode:$('.sendMode',el).checked,mode:+$('.channelMode',el).value,modeValue:+$('.modeValue',el).value,rate:+$('.channelRate',el).value}));
+ page.channelSettings=$$('#channelSettings .channel-setting').map(el=>({sendMode:$('.sendMode',el).checked,mode:+$('.channelMode',el).value,modeValue:+$('.modeValue',el).value,rate:+$('.channelRate',el).value}));
  state.patch.neoTrinityDevices=+$('#devices').value;state.patch.firstMidiChannel=+$('#first').value;
 }
 function destOptions(v){return Array.from({length:+$('#devices').value},(_,i)=>`<option ${+v===i?'selected':''} value="${i}">Device ${i+1}</option>`).join('')}
