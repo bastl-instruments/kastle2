@@ -1,7 +1,7 @@
 /*
  * Neo Trinity Controller configuration model.
  *
- * The browser editor JSON is the source of truth. The schema-v4 JSON-to-C++
+ * The browser editor JSON is the source of truth. The schema-v5 JSON-to-C++
  * generator emits NeoTrinityGeneratedConfig.hpp; firmware does not parse JSON
  * at runtime.
  */
