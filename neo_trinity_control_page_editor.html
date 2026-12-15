@@ -227,12 +227,14 @@ async function mergeConfiguredUf2(configBytes,firmwareBytes){
   if(failed)fail('UF2 validation',`merged block ${i}: ${failed[0]} is 0x${failed[1].toString(16)}, expected 0x${failed[2].toString(16)}`);
   for(let j=0;j<256;j++)if(view.getUint8(off+32+j)!==out[i].data[j])fail('UF2 validation',`payload mismatch at 0x${address.toString(16)}`);
  }
- // Re-read the serialized UF2 and compare every original firmware block byte-for-byte.
- // This verifies the actual output buffer, not just the in-memory merge Map.
- const serializedFirmware=new Map();
+ // Re-read the serialized UF2 and independently verify both regions:
+ // every original firmware block, and every byte of the K2NT configuration.
+ const serializedFirmware=new Map(),serializedConfig=new Map();
  for(let i=0;i<out.length;i++){
   const off=i*512,address=view.getUint32(off+12,true);
-  if(address<0x10080000)serializedFirmware.set(address,new Uint8Array(buf,off+32,256));
+  const payload=new Uint8Array(buf,off+32,256);
+  if(address<0x10080000)serializedFirmware.set(address,payload);
+  else serializedConfig.set(address,payload);
  }
  const missingFirmwareBlocks=[],mismatchedFirmwareBlocks=[];
  for(const [address,expected] of base){
@@ -240,6 +242,17 @@ async function mergeConfiguredUf2(configBytes,firmwareBytes){
   if(!actual){missingFirmwareBlocks.push(address);continue}
   for(let j=0;j<256;j++)if(actual[j]!==expected[j]){mismatchedFirmwareBlocks.push(address);break}
  }
+ const missingConfigBlocks=[],mismatchedConfigBlocks=[];
+ for(let off=0;off<paddedLength;off+=256){
+  const address=0x10080000+off,actual=serializedConfig.get(address);
+  if(!actual){missingConfigBlocks.push(address);continue}
+  for(let j=0;j<256;j++)if(actual[j]!==padded[off+j]){mismatchedConfigBlocks.push(address);break}
+ }
+ const serializedMagic=[...Array(4)].map((_,i)=>serializedConfig.get(0x10080000)?.[i]);
+ const magicOk=serializedMagic.join(',')==='75,50,78,84';
+ if(!magicOk)fail('UF2 config validation',`serialized K2NT magic is [${serializedMagic.join(', ')}], expected [75, 50, 78, 84]`);
+ if(missingConfigBlocks.length||mismatchedConfigBlocks.length)
+  fail('UF2 config validation',`serialized config differs: ${missingConfigBlocks.length} missing block(s), ${mismatchedConfigBlocks.length} payload mismatch(es)`);
  if(out.length!==base.size+paddedLength/256)fail('UF2 validation','unexpected block count; sparse merge must contain only firmware and configuration blocks');
  const inputAddresses=[...base.keys()].sort((a,b)=>a-b);
  const serializedAddresses=[...serializedFirmware.keys()].sort((a,b)=>a-b);
@@ -255,12 +268,19 @@ async function mergeConfiguredUf2(configBytes,firmwareBytes){
   missingFirmwareBlocks:missingFirmwareBlocks.map(a=>'0x'+a.toString(16)),
   mismatchedFirmwareBlocks:mismatchedFirmwareBlocks.map(a=>'0x'+a.toString(16)),
   configBlocks:paddedLength/256,
+  serializedConfigBlocks:serializedConfig.size,
+  missingConfigBlocks:missingConfigBlocks.map(a=>'0x'+a.toString(16)),
+  mismatchedConfigBlocks:mismatchedConfigBlocks.map(a=>'0x'+a.toString(16)),
+  serializedConfigMagic:serializedMagic.map(x=>x===undefined?'missing':'0x'+x.toString(16)).join(' '),
   totalOutputBlocks:out.length
  };
  console.group('Kastle 2 UF2 merge diagnostics');
  console.table(diagnostics);
  console.log('Missing firmware block addresses:',diagnostics.missingFirmwareBlocks);
  console.log('Payload-mismatched firmware block addresses:',diagnostics.mismatchedFirmwareBlocks);
+ console.log('Missing configuration block addresses:',diagnostics.missingConfigBlocks);
+ console.log('Payload-mismatched configuration block addresses:',diagnostics.mismatchedConfigBlocks);
+ console.log('Serialized configuration magic:',diagnostics.serializedConfigMagic);
  console.groupEnd();
  if(missingFirmwareBlocks.length||mismatchedFirmwareBlocks.length||serializedFirmware.size!==base.size)
   fail('UF2 validation',`serialized firmware differs from input: ${missingFirmwareBlocks.length} missing block(s), ${mismatchedFirmwareBlocks.length} payload mismatch(es)`);
