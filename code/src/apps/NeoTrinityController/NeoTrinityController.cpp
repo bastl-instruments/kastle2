@@ -16,6 +16,10 @@ using namespace kastle2;
 
 namespace {
 constexpr uint8_t kModeValues[] = {21,63,106};
+// Map a 0..127 knob value onto LFO/ENV/CV in thirds.
+constexpr uint8_t ModeBandFromCc(uint8_t value) {
+    return value < 43 ? 0 : (value < 86 ? 1 : 2);
+}
 }
 
 void NeoTrinityController::Init() {
@@ -41,7 +45,6 @@ void NeoTrinityController::Init() {
     mod_last_change_ms_.fill(0);
     led_feedback_until_ = 0;
     ApplyPageSettings();
-    DispatchMacro(0, kModeValues[static_cast<uint8_t>(neo_mode_)]);
 }
 void NeoTrinityController::DeInit() {}
 
@@ -147,8 +150,10 @@ void NeoTrinityController::LoadDefaultConfiguration() {
 
 uint8_t NeoTrinityController::ResolveAssignmentValue(
     const neo_trinity::ParameterAssignment &assignment, uint8_t value) const {
+    // MODE_SELECT can live on any knob: the knob position picks LFO/ENV/CV in
+    // thirds and the categorical CC value for that mode is what gets sent.
     if (assignment.kind == neo_trinity::ParameterKind::MODE_SELECT)
-        return kModeValues[static_cast<uint8_t>(neo_mode_)];
+        return kModeValues[ModeBandFromCc(value)];
     return value;
 }
 
@@ -178,16 +183,29 @@ void NeoTrinityController::SendAssignment(
         ((assignment.neo_channel % 2) ? kAlternateNeoChannelCcOffset : 0));
     uint8_t &cached = assignment_last_sent_[knob_index][assignment_index][channel];
     uint8_t &cached_cc = assignment_last_cc_[knob_index][assignment_index][channel];
+    // The categorical value sent for MODE_SELECT identifies the selected mode.
+    const bool is_mode_select = assignment.kind == ParameterKind::MODE_SELECT;
+    const uint8_t selected_mode = is_mode_select ? ModeBandFromCc(value) : 0;
     if (cached == value && cached_cc == cc) {
-        if (assignment.kind == ParameterKind::MODE_SELECT)
-            channel_settings.mode = static_cast<uint8_t>(neo_mode_);
+        if (is_mode_select) channel_settings.mode = selected_mode;
         return;
     }
     if (SendCc(channel, cc, value)) {
         cached = value;
         cached_cc = cc;
-        if (assignment.kind == ParameterKind::MODE_SELECT)
-            channel_settings.mode = static_cast<uint8_t>(neo_mode_);
+        if (is_mode_select) {
+            const bool changed = channel_settings.mode != selected_mode;
+            channel_settings.mode = selected_mode;
+            neo_mode_ = static_cast<NeoMode>(selected_mode);
+            if (changed) {
+                // Mode-specific assignments must be resent for the new mode.
+                for (size_t k = 0; k < kKnobCount; ++k)
+                    for (size_t a = 0; a < kMaxAssignmentsPerKnob; ++a) {
+                        if (config_.pages[active_page_].knobs[k].assignments[a].kind != ParameterKind::MODE_SELECT)
+                            for (auto &c : assignment_last_sent_[k][a]) c = 255;
+                    }
+            }
+        }
     }
 }
 
@@ -230,21 +248,9 @@ void NeoTrinityController::DispatchMacro(size_t knob_index, uint8_t value) {
 
 
 void NeoTrinityController::UpdateDirectControls() {
-    {
-        const uint16_t p1 = ReadPot(0);
-        const uint8_t band = static_cast<uint8_t>(std::min<uint16_t>((static_cast<uint32_t>(p1) * 3u) / 4096u, 2));
-        if (static_cast<uint8_t>(neo_mode_) != band) {
-            neo_mode_ = static_cast<NeoMode>(band);
-            for (auto &knob : assignment_last_sent_)
-                for (auto &assignment : knob)
-                    for (auto &channel : assignment) channel = 255;
-        }
-    }
-    // Dispatch mode selection first so mode-specific assignments later in
-    // the frame resolve against the newly selected per-channel mode.
-    const uint16_t mode_macro_value = static_cast<uint16_t>(
-        kModeValues[static_cast<uint8_t>(neo_mode_)] * 4095u / 127u);
-    DispatchMacro(0, ToCcValue(ApplyAttenuverter(0, mode_macro_value)));
+    // Knob 1 is an ordinary macro like knobs 2-6; mode selection is just a
+    // MODE_SELECT assignment that may be placed on any knob.
+    DispatchMacro(0, ToCcValue(ApplyAttenuverter(0, ReadPot(0))));
     // Each physical patchbay input modulates the macro at the same index.
     // Apply modulation before dispatch so every assignment in a macro receives
     // the same effective value.
