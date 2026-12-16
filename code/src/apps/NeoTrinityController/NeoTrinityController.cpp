@@ -263,16 +263,25 @@ void NeoTrinityController::UpdateLeds() {
         Kastle2::hw.SetLed(Hardware::Led::LED_1,0,0,0);
     }
     if (flash_config_status_ != neo_trinity::FlashConfigStatus::LOADED) {
-        // Diagnostic colors identify why the external K2NT block was rejected.
-        uint8_t red = 255, green = 0, blue = 0;
-        switch (flash_config_status_) {
-        case neo_trinity::FlashConfigStatus::MISSING_MAGIC: red = 255; green = 0; blue = 0; break; // red
-        case neo_trinity::FlashConfigStatus::INVALID_HEADER: red = 255; green = 96; blue = 0; break; // orange
-        case neo_trinity::FlashConfigStatus::INVALID_CRC: red = 255; green = 0; blue = 160; break; // magenta
-        case neo_trinity::FlashConfigStatus::INVALID_PAYLOAD: red = 255; green = 160; blue = 0; break; // amber
-        case neo_trinity::FlashConfigStatus::LOADED: break;
+        // Temporary flash-read diagnostic: when the K2NT magic is missing,
+        // display the four bytes actually visible through the XIP mapping.
+        if (flash_config_status_ == neo_trinity::FlashConfigStatus::MISSING_MAGIC) {
+            const volatile auto *raw = reinterpret_cast<const volatile uint8_t *>(
+                neo_trinity::kFlashConfigAddress);
+            Kastle2::hw.SetLed(Hardware::Led::LED_2, raw[0], raw[1], raw[2]);
+            Kastle2::hw.SetLed(Hardware::Led::LED_1, raw[3], 0, 0);
+        } else {
+            // Other diagnostic colors identify header, CRC, and payload errors.
+            uint8_t red = 255, green = 0, blue = 0;
+            switch (flash_config_status_) {
+            case neo_trinity::FlashConfigStatus::MISSING_MAGIC: break;
+            case neo_trinity::FlashConfigStatus::INVALID_HEADER: red = 255; green = 96; blue = 0; break; // orange
+            case neo_trinity::FlashConfigStatus::INVALID_CRC: red = 255; green = 0; blue = 160; break; // magenta
+            case neo_trinity::FlashConfigStatus::INVALID_PAYLOAD: red = 255; green = 160; blue = 0; break; // amber
+            case neo_trinity::FlashConfigStatus::LOADED: break;
+            }
+            Kastle2::hw.SetLed(Hardware::Led::LED_2, red, green, blue);
         }
-        Kastle2::hw.SetLed(Hardware::Led::LED_2, red, green, blue);
     } else if (active_page_ < config_.page_count) {
         const auto &color = config_.pages[active_page_].led2_color;
         Kastle2::hw.SetLed(Hardware::Led::LED_2, color.red, color.green, color.blue);
