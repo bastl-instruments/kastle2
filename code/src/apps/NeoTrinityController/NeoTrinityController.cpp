@@ -7,7 +7,9 @@
 #include "NeoTrinityFlashConfig.hpp"
 #include <algorithm>
 #include <new>
+#include <cstdio>
 #include "pico/stdlib.h"
+#include "tusb.h"
 #include "common/core/Kastle2.hpp"
 
 using namespace kastle2;
@@ -263,25 +265,8 @@ void NeoTrinityController::UpdateLeds() {
         Kastle2::hw.SetLed(Hardware::Led::LED_1,0,0,0);
     }
     if (flash_config_status_ != neo_trinity::FlashConfigStatus::LOADED) {
-        // Temporary flash-read diagnostic: when the K2NT magic is missing,
-        // display the four bytes actually visible through the XIP mapping.
-        if (flash_config_status_ == neo_trinity::FlashConfigStatus::MISSING_MAGIC) {
-            const volatile auto *raw = reinterpret_cast<const volatile uint8_t *>(
-                neo_trinity::kFlashConfigAddress);
-            Kastle2::hw.SetLed(Hardware::Led::LED_2, raw[0], raw[1], raw[2]);
-            Kastle2::hw.SetLed(Hardware::Led::LED_1, raw[3], 0, 0);
-        } else {
-            // Other diagnostic colors identify header, CRC, and payload errors.
-            uint8_t red = 255, green = 0, blue = 0;
-            switch (flash_config_status_) {
-            case neo_trinity::FlashConfigStatus::MISSING_MAGIC: break;
-            case neo_trinity::FlashConfigStatus::INVALID_HEADER: red = 255; green = 96; blue = 0; break; // orange
-            case neo_trinity::FlashConfigStatus::INVALID_CRC: red = 255; green = 0; blue = 160; break; // magenta
-            case neo_trinity::FlashConfigStatus::INVALID_PAYLOAD: red = 255; green = 160; blue = 0; break; // amber
-            case neo_trinity::FlashConfigStatus::LOADED: break;
-            }
-            Kastle2::hw.SetLed(Hardware::Led::LED_2, red, green, blue);
-        }
+        // Keep a simple visual fault indicator; raw flash diagnostics go to USB CDC.
+        Kastle2::hw.SetLed(Hardware::Led::LED_2, 255, 0, 0);
     } else if (active_page_ < config_.page_count) {
         const auto &color = config_.pages[active_page_].led2_color;
         Kastle2::hw.SetLed(Hardware::Led::LED_2, color.red, color.green, color.blue);
@@ -301,6 +286,26 @@ void NeoTrinityController::UpdateLeds() {
 }
 
 void NeoTrinityController::UiLoop() {
+    // Report the actual XIP-mapped header once a USB CDC host is connected.
+    // This avoids using LEDs that the shared Base UI may also update.
+    static bool flash_report_sent = false;
+    if (!flash_report_sent && tud_cdc_connected()) {
+        const volatile auto *raw = reinterpret_cast<const volatile uint8_t *>(
+            neo_trinity::kFlashConfigAddress);
+        char report[160];
+        const int length = std::snprintf(
+            report, sizeof(report),
+            "NTFLASH addr=0x%08lx bytes=%02X %02X %02X %02X status=%u\\r\\n",
+            static_cast<unsigned long>(neo_trinity::kFlashConfigAddress),
+            raw[0], raw[1], raw[2], raw[3],
+            static_cast<unsigned>(flash_config_status_));
+        if (length > 0 && static_cast<size_t>(length) < sizeof(report)) {
+            tud_cdc_write(report, static_cast<uint32_t>(length));
+            tud_cdc_write_flush();
+            flash_report_sent = true;
+        }
+    }
+
     HandleShiftGesture();
     const uint32_t now=to_ms_since_boot(get_absolute_time());
     UpdateModulationActivity(now);
