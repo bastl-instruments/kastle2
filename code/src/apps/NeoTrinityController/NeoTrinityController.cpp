@@ -295,7 +295,7 @@ void NeoTrinityController::UiLoop() {
         char report[160];
         const int length = std::snprintf(
             report, sizeof(report),
-            "NTFLASH addr=0x%08lx bytes=%02X %02X %02X %02X status=%u\\r\\n",
+            "NTFLASH addr=0x%08lx bytes=%02X %02X %02X %02X status=%u\r\n",
             static_cast<unsigned long>(neo_trinity::kFlashConfigAddress),
             raw[0], raw[1], raw[2], raw[3],
             static_cast<unsigned>(flash_config_status_));
